@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pancreas · Specimen Lab (RCPath G091 Cut-Up Trainer)</title>
+<style>
+/*__STYLES__*/
+</style>
+</head>
+<body>
+<div id="boot-loader" role="status" aria-label="Loading Pancreatic Specimen Lab">
+  <canvas id="loader-gl"></canvas>
+  <div id="loader-lbl-0" class="loader-lbl"></div>
+  <div id="loader-lbl-1" class="loader-lbl"></div>
+  <div id="loader-lbl-2" class="loader-lbl"></div>
+  <div class="loader-foot">
+    <div class="loader-bar"><div id="loader-bar-fill"></div></div>
+    <div class="loader-meta">
+      <span id="loader-status">Decoding schematic anatomy…</span>
+      <button id="loader-skip" type="button">Enter →</button>
+    </div>
+  </div>
+</div>
+<header>
+  <div class="brand">
+    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="#0e7a70"/>
+      <path d="M5 12L16 6 27 12 16 18Z M5 16L16 22 27 16 M5 20L16 26 27 20" stroke="#c1f4e0" fill="none" stroke-width="1.7"/>
+    </svg>
+    <b>Specimen lab</b>
+  </div>
+
+  <!-- 3-STEP CLINICAL CUT-UP WORKFLOW (Hover.dev Dot Expand Buttons) -->
+  <nav class="wf-pill" role="tablist" aria-label="Cut-up workflow">
+    <button class="dot-expand-btn" role="tab" id="tab-ink" data-phase="ink" aria-selected="true" type="button">
+      <span class="dot-expand-btn__dot" aria-hidden="true">
+        <svg class="dot-expand-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+      </span>
+      <span>01 Ink</span>
+    </button>
+    <span class="wf-arrow" aria-hidden="true">→</span>
+    <button class="dot-expand-btn" role="tab" id="tab-slice" data-phase="slice" aria-selected="false" type="button">
+      <span class="dot-expand-btn__dot" aria-hidden="true">
+        <svg class="dot-expand-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 4.5L9 15l-5 5 5-5 10.5-10.5z"/><path d="M14 10l2 2"/></svg>
+      </span>
+      <span>02 Slice</span>
+    </button>
+    <span class="wf-arrow" aria-hidden="true">→</span>
+    <button class="dot-expand-btn" role="tab" id="tab-blocks" data-phase="blocks" aria-selected="false" type="button">
+      <span class="dot-expand-btn__dot" aria-hidden="true">
+        <svg class="dot-expand-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 12h10M7 15h6"/></svg>
+      </span>
+      <span>03 Block</span>
+    </button>
+  </nav>
+
+  <div class="hdr-right">
+    <a id="feedback-pill" href="mailto:drjaredkok@gmail.com?subject=Pancreas%20Specimen%20Lab%20Feedback" title="Send feedback to Dr Jared Kok">Feedback: <b>drjaredkok@gmail.com</b></a>
+    <div class="mode-switch" role="group" aria-label="Training mode">
+      <button id="mode-learn" aria-pressed="true" type="button">Learn</button>
+      <button id="mode-assess" aria-pressed="false" type="button">Assessment</button>
+    </div>
+    <button id="btn-reset" class="btn sm" type="button" title="Reset specimen, ink, slices, and blocks">↺ Reset</button>
+    <div class="ver-ctrl" title="Unvalidated schematic training prototype — no clinical or competency decisions">
+      <b>RCPath G091 (Oct 2019 · TNM 9)</b>
+      <span>Updated 23 Dec 2026 · Schematic v0.3</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT RAIL: DEDICATED CUT-UP TOOL (SEPARATE FROM SPECIMEN SETUP) -->
+  <aside class="left-rail" aria-label="Active cut-up workflow tool">
+
+    <!-- ACTIVE TOOL 01: INK COLOUR PALETTE -->
+    <div id="panel-ink" class="panel-card" role="tabpanel" aria-labelledby="tab-ink">
+      <div class="card-head" style="flex-wrap:wrap">
+        <div class="cap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          01 · Ink Palette
+        </div>
+        <span class="sop-tag">FOLLOW YOUR LOCAL LAB SOP</span>
+      </div>
+
+      <div id="ink-unavailable" class="callout warn hidden">
+        Head-margin inking applies to Whipple, PPPD, and Total pancreatectomy specimens. Proceed straight to <b>02 Slice</b> for Distal pancreatectomy.
+      </div>
+
+      <div id="ink-controls">
+        <p class="help" style="margin-top:0">Click a margin colour below, then click the specimen surface to paint. Click the tiny <b>✎</b> dot on any swatch to customise the colour to your lab SOP. CBD is left un-inked (sampled en face as A2).</p>
+
+        <div id="palette-list" class="palette-list" role="group" aria-label="Margin ink colour palette"></div>
+
+        <div class="row" style="margin-top:8px">
+          <button id="btn-ink-check" class="btn sm" style="flex:1" type="button">Check ink</button>
+          <button id="btn-ink-auto" class="btn sm" style="flex:1" type="button">Auto-ink all</button>
+          <button id="btn-ink-clear" class="btn sm" type="button" title="Clear all ink">Clear</button>
+        </div>
+        <div id="ink-feedback"></div>
+      </div>
+
+      <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
+        <button id="btn-proceed-slice" class="btn primary" style="width:100%" type="button">Proceed to 02 Slice →</button>
+        <p class="help">You can return to <b>01 Ink</b> anytime—updated ink colours immediately update cut-face rims.</p>
+      </div>
+    </div>
+
+    <!-- ACTIVE TOOL 02: SERIAL / BREAD SLICING -->
+    <div id="panel-slice" class="panel-card hidden" role="tabpanel" aria-labelledby="tab-slice">
+      <div class="card-head">
+        <div class="cap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19.5 4.5L9 15l-5 5 5-5 10.5-10.5z"/><path d="M14 10l2 2"/></svg>
+          02 · Serial / Bread Slicing
+        </div>
+      </div>
+
+      <div id="slice-sep-block" class="callout warn hidden">
+        <b>Slicing disabled while separated.</b>
+        <div style="margin-top:6px"><button id="btn-collapse-sep" class="btn sm primary" type="button">Collapse separation to 0%</button></div>
+      </div>
+
+      <div id="slice-controls">
+        <label for="slice-axis">Dissection plane (G091 §4)
+          <select id="slice-axis">
+            <option value="axial" selected>Axial bread-slicing (Head · ⊥ duodenum)</option>
+            <option value="sagittal">Sagittal slicing (Body / Tail)</option>
+          </select>
+        </label>
+
+        <label class="row" for="slice-pos"><span id="slice-pos-label">Cut plane position</span> <output class="right" id="slice-pos-out">Y = +6.0 mm</output></label>
+        <input id="slice-pos" type="range" min="-22" max="20" step="0.5" value="6" aria-label="Slice plane position">
+
+        <div class="row" style="margin-top:8px">
+          <button id="btn-commit-slice" class="rounded-slide-btn" style="flex:1" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 4.5L9 15l-5 5 5-5 10.5-10.5z"/><path d="M14 10l2 2"/></svg>
+            <span>Commit knife cut</span>
+          </button>
+          <button id="btn-auto-bread" class="btn sm" type="button" title="Generate 8 sequential axial slices per RCPath G091 Fig 1">Auto 8-slice</button>
+        </div>
+
+        <!-- FACE A / FACE B ORIENTATION -->
+        <div style="margin-top:9px">
+          <div class="cap" style="margin-bottom:5px;font-size:10px">Face Orientation</div>
+          <div class="row">
+            <button id="btn-face-b" class="btn sm" style="flex:1" type="button">Face B ↑</button>
+            <button id="btn-face-a" class="btn sm" style="flex:1" type="button">Face A ↓</button>
+          </div>
+        </div>
+
+        <div id="slice-inspect-box" class="inspect-subpanel hidden">
+          <div class="sub-cap">
+            <span id="active-slice-title">Cut ready · S1</span>
+            <button id="btn-stow-slice" class="btn sm primary" type="button" title="Move this cut bread-slice into the Slice Tray" style="padding:3px 9px;font-size:10.5px">← Move to tray</button>
+          </div>
+          <p class="help" id="inspect-sub-hint" style="margin:2px 0 0">Slice held on the cut plane. Choose <b>Inspect</b> or <b>Move to tray</b> on the cut plane to unlock the next serial cut.</p>
+        </div>
+
+        <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
+          <button id="btn-goto-blocks" class="btn primary" style="width:100%" type="button">Proceed to 03 Block Sampling →</button>
+          <p class="help">Single-knife bread-slicing: the <b>1st cut</b> splits the specimen (no slice yet); each <b>next cut</b> liberates a bread-slice between planes. Paper-thin slivers &lt; 1 mm clear automatically.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ACTIVE TOOL 03: CASSETTE BLOCK SAMPLING -->
+    <div id="panel-blocks" class="panel-card hidden" role="tabpanel" aria-labelledby="tab-blocks">
+      <div class="card-head">
+        <div class="cap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 12h10M7 15h6"/></svg>
+          03 · Block Sampling
+        </div>
+      </div>
+
+      <!-- CASSETTE TYPE SELECTOR (Sakura Inset locked default) -->
+      <div style="background:#f5f9f8;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:9px">
+        <div class="row" style="margin-bottom:4px">
+          <label for="sel-cassette" style="margin:0;font-size:11.5px">Cassette type</label>
+          <button id="btn-unlock-cassette" class="btn sm right" type="button" style="padding:2px 7px;font-size:10.5px">🔒 Locked (Change)</button>
+        </div>
+        <select id="sel-cassette" disabled style="margin:0;font-size:12px">
+          <option value="sakura_inset" selected>Sakura Inset Cassette (25 × 20 × 3 mm · Default)</option>
+          <option value="standard">Standard Biopsy Cassette (24 × 18 × 3 mm)</option>
+          <option value="megablock">Megablock / Super-Cassette (50 × 40 × 4 mm)</option>
+        </select>
+      </div>
+
+      <div class="row" style="gap:6px;margin-bottom:8px">
+        <button id="btn-blk-view-slices" class="btn sm" style="flex:1" type="button">View all slices</button>
+        <button id="btn-blk-view-enface" class="btn sm" style="flex:1" type="button">En-face (A1–A4)</button>
+      </div>
+
+      <!-- SUB-VIEW A: EN-FACE TRANSECTION MARGINS (A1-A4) -->
+      <div id="block-enface-ui">
+        <div class="callout info" style="margin-top:0">
+          <b>En-face transection margins (A1–A4):</b> Sample surgical ends en face. Click a margin below to focus the end and add its en-face cassette.
+        </div>
+        <div id="enface-list" class="enface-grid"></div>
+        <div id="enface-assess-rationale" class="hidden" style="margin-top:6px">
+          <label for="ef-rationale">Brief rationale (Assessment only)
+            <textarea id="ef-rationale" placeholder="State why this en-face transection margin is required..."></textarea>
+          </label>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW B: SERIAL SLICE PERPENDICULAR BLOCKS (B-G) -->
+      <div id="block-slice-ui" class="hidden">
+        <div id="blocks-need-slice" class="callout warn hidden">
+          No serial slices committed yet. Commit axial slices in <b>02 Slice</b>, or select <b>En-face (A1–A4)</b> above.
+          <div style="margin-top:6px"><button id="btn-jump-slice" class="btn sm primary" type="button">Go to 02 Slice</button></div>
+        </div>
+
+        <div id="blocks-slice-controls">
+          <div class="row" style="margin-bottom:6px">
+            <button id="btn-blk-face-b" class="btn sm" style="flex:1" type="button">Snap Face B ↑</button>
+            <button id="btn-blk-face-a" class="btn sm" style="flex:1" type="button">Snap Face A ↓</button>
+          </div>
+
+          <!-- LEARN MODE: Auto-label & live detected structures (NO Tissue/Void!) -->
+          <div id="learn-block-card" class="callout ok" style="margin-top:7px">
+            <div style="font-weight:700" id="learn-auto-title">Auto-label: D1 · Tumour to posterior margin</div>
+            <div style="font-size:11px;margin-top:2px" id="learn-auto-structs">Structures: —</div>
+          </div>
+
+          <!-- ASSESSMENT MODE: Blind target picker + Brief rationale ONLY in Assessment -->
+          <div id="assess-block-card" class="hidden" style="margin-top:7px">
+            <div class="callout warn" style="margin-top:0">
+              <b>Assessment mode:</b> Contents hidden on hover. Select your intended target and enter a brief rationale.
+            </div>
+            <label for="blk-intent">Intended target / block group (required)
+              <select id="blk-intent">
+                <option value="B|Tumour to SMA margin (uncinate)">B — SMA margin (uncinate, perpendicular)</option>
+                <option value="C|Tumour to SMV margin (vascular groove)">C — SMV margin (vascular groove, perpendicular)</option>
+                <option value="D|Tumour to posterior margin" selected>D — Posterior margin (perpendicular)</option>
+                <option value="E|Tumour to anterior surface">E — Anterior free surface (breach rule)</option>
+                <option value="F1|Representative tumour centre">F1–F2 — Representative tumour centre</option>
+                <option value="F3|Infiltrating tumour edge">F3–F4 — Infiltrating tumour edge / PNI</option>
+                <option value="F5|Tumour with adjacent pancreas">F5 — Tumour with adjacent pancreas</option>
+                <option value="F7|Tumour with duodenal wall">F7 — Tumour with duodenal wall</option>
+                <option value="F8|Tumour with ampulla">F8 — Tumour with ampulla</option>
+                <option value="F9|Tumour with CBD">F9 — Tumour with CBD</option>
+                <option value="F10|Tumour with main pancreatic duct">F10 — Tumour with main pancreatic duct</option>
+                <option value="G1|Ampulla of Vater (background)">G1 — Ampulla of Vater</option>
+                <option value="G2|Common bile duct (background)">G2 — Common bile duct</option>
+                <option value="G3|Background pancreatic parenchyma">G3 — Background pancreas away from tumour</option>
+                <option value="G4|Main pancreatic duct (background)">G4 — Main pancreatic duct</option>
+              </select>
+            </label>
+            <label for="blk-rationale">Brief rationale (Assessment only)
+              <textarea id="blk-rationale" placeholder="e.g. Perpendicular block demonstrating closest tumour-to-posterior ink relationship."></textarea>
+            </label>
+          </div>
+
+          <div id="blk-warnings"></div>
+
+          <div class="row" style="margin-top:8px">
+            <button id="btn-add-block" class="btn primary" style="flex:1" type="button">+ Add block (<span id="next-cid">A1</span>)</button>
+            <button id="btn-del-block" class="btn danger sm hidden" type="button">Remove</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
+        <button id="btn-open-review" class="btn primary" style="width:100%" type="button">Review G091 &amp; Bench Reminder Card</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER: WEBGL2 3D STAGE (WITH IN-STAGE SERIAL SLICE TRAY & HOVER ZOOM) + BLOCK TRAY -->
+  <section class="center-stage" aria-label="Dissection stage and trays">
+    <div id="stage">
+      <canvas id="gl"></canvas>
+      <svg id="pin-leaders" aria-hidden="true"></svg>
+      <svg id="pop-leader" aria-hidden="true"></svg>
+      <div id="pins"></div>
+      <div id="shave-targets" aria-label="Direct 3D en-face margin shave targets"></div>
+      <nav class="cam-nav" id="cam-nav" aria-label="Camera views"></nav>
+
+      <!-- SPECIMEN SETUP DROPDOWN ON THE SAME VISUAL WINDOW AS THE SPECIMEN/TRAY -->
+      <div id="stage-setup-wrap" class="stage-dd">
+        <button id="btn-toggle-setup" class="stage-pill" type="button" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/><circle cx="12" cy="12" r="2.2"/></svg>
+          <span>Specimen Setup</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <div id="setup-body" class="stage-dd-panel hidden">
+          <label for="proc">Procedure (auto-resets case)
+            <select id="proc">
+              <option value="0">Pylorus-preserving PD</option>
+              <option value="1" selected>Classical Whipple</option>
+              <option value="2">Distal pancreatectomy</option>
+              <option value="3">Total pancreatectomy</option>
+            </select>
+          </label>
+          <div id="site-wrap">
+            <label for="site">Tumour centre (auto-resets case)
+              <select id="site"></select>
+            </label>
+            <label class="row" for="tumour-size" style="margin-top:4px">Tumour size <output class="right" id="tumour-size-out">22 mm · pT2</output></label>
+            <input id="tumour-size" type="range" min="10" max="46" step="2" value="22" aria-label="Tumour maximum dimension in millimetres">
+            <div id="tumour-size-note" style="font-size:10.5px;color:#a5f3fc;line-height:1.38;margin:2px 0 4px">RCPath G091: extensive sampling (no rigid per-cm rule; pT2 21–40 mm → aim ≥4 tumour blocks).</div>
+          </div>
+          <div id="assess-notice" class="callout warn hidden" style="margin-top:6px">
+            <b>Assessment mode:</b> Tumour selector, ground-truth overlays, landmark pins, and hover auto-labels are hidden until review.
+          </div>
+        </div>
+      </div>
+
+      <!-- ORIENTATION LANDMARKS DROPDOWN (WITH EXPLODED VIEW & TRANSLUCENT + INDEPENDENT PIN TICKBOX!) -->
+      <div id="stage-landmarks-wrap" class="stage-dd">
+        <div class="stage-pill-split">
+          <label class="stage-pill-check" title="Toggle orientation landmark pins on/off">
+            <input type="checkbox" checked id="marks" aria-label="Toggle orientation landmark pins">
+          </label>
+          <button id="btn-toggle-landmarks" class="stage-pill-toggle" type="button" aria-expanded="false">
+            <span>Landmarks</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+        </div>
+        <div id="landmarks-panel" class="stage-dd-panel hidden">
+          <label class="row" for="gap">Exploded view <output class="right" id="amount">0%</output></label>
+          <input id="gap" type="range" min="0" max="100" value="0" aria-label="Exploded view separation" aria-valuetext="0%">
+          <div id="setup-toggles" style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #ffffff1c">
+            <label class="tog"><input type="checkbox" id="overlay">Translucent parenchyma (tumour &amp; ducts)</label>
+          </div>
+          <div id="landmarks-hidden-msg" class="callout warn hidden" style="margin:0">
+            Landmarks hidden in Assessment mode until Review.
+          </div>
+          <div id="landmarks-body">
+            <div class="note">
+              <b id="title"></b>
+              <p id="desc"></p>
+            </div>
+            <div id="list" role="group" aria-label="Orientation landmarks"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SERIAL SLICES FLOATING ON THE SAME VISUAL TRAY AS THE SPECIMEN -->
+      <div id="slice-strip" class="hidden" aria-label="Serial slices on specimen tray">
+        <div class="slice-strip-head">
+          <b>Slices (<span id="slice-count">0</span>)</b>
+          <button id="btn-tray-focus" type="button" style="background:#143b45;color:#94ffaf;border:1px solid #94ffaf55;border-radius:5px;padding:1px 6px;font-size:9.5px;font-weight:700;cursor:pointer" title="Move slices into main tray view with reconstructed 3D specimen in top-right">Tray View</button>
+        </div>
+        <button id="btn-slices-to-board" class="board-pull-btn" type="button" disabled title="Pull all stowed slices back onto the board to reconstruct the separated specimen">⇄ Move slices to board</button>
+        <div id="slice-cards"></div>
+      </div>
+
+      <!-- TOP-RIGHT RECONSTRUCTED 3D SPECIMEN PIP HEADER + LARGE HIGH-CONTRAST RETURN BUTTON -->
+      <div id="pip-header">
+        <span>3D Specimen · Cut Map</span>
+        <span style="font-size:9.5px;color:#8ec5c9">Reconstructed</span>
+      </div>
+      <div id="pip-caption">Click or hover a slice</div>
+      <button id="btn-pip-restore" type="button">← Return</button>
+
+      <!-- MAIN BENCH SLICE GALLERY (SLICE TRAY MAIN VIEW + CLICKED SLICE INTERACTIVE LABEL INSPECTOR) -->
+      <div id="slice-gallery" aria-label="Serial slices bench gallery">
+        <div class="sg-head">
+          <b id="sg-heading">Serial Slices Bench Tray</b>
+          <span style="font-size:11px;color:#9cc2c6">Click a slice to inspect &amp; hover its structures · Highlights cut plane in top-right 3D specimen</span>
+        </div>
+        <div id="sg-inspector">
+          <div class="sgi-canvas-wrap" id="sgi-wrap">
+            <canvas id="sgi-canvas" width="236" height="236"></canvas>
+            <div id="sgi-hover-tag"></div>
+          </div>
+          <div class="sgi-meta">
+            <h3 id="sgi-title">S1 · Axial</h3>
+            <div class="sgi-live" id="sgi-live">Hover over the slice cross-section to label structures &amp; margins</div>
+            <div class="sgi-legend" id="sgi-legend"></div>
+            <div class="row" style="margin-top:8px">
+              <button id="sgi-btn-sample" class="btn primary sm" type="button">Sample Block on this slice →</button>
+              <button id="sgi-btn-3d" class="btn sm" type="button">Inspect in 3D</button>
+            </div>
+          </div>
+        </div>
+        <div id="sg-grid" class="sg-grid"></div>
+      </div>
+
+      <!-- PARALLEL DIMENSION SLICE INSPECTION BAR -->
+      <div id="parallel-bar" role="status">
+        <span id="parallel-bar-label">Parallel Slice Stage · S1</span>
+        <button id="btn-parallel-stow" class="par-stow-btn hidden" type="button">← Move to tray</button>
+        <button id="btn-exit-parallel" class="par-exit-btn" type="button">← Exit slice view</button>
+      </div>
+
+      <!-- BIG BOLD RETURN TO 3D VIEW BUTTON NEAR SPECIMEN (ACTIVE IN FACE A / FACE B VIEW) -->
+      <button id="btn-return-3d" class="hidden" type="button">← Return to 3D View</button>
+
+      <!-- NON-OVERLAPPING FLOATING PIECE / CUT-PLANE ACTION WINDOW -->
+      <div id="cut-plane-pop" role="region" aria-label="Slice and piece actions">
+        <div class="cpp-head">
+          <span class="cpp-dot" aria-hidden="true"></span>
+          <b id="cpp-title">S1 · 5.0 mm</b>
+        </div>
+        <div id="cpp-note" class="cpp-note hidden"></div>
+        <div class="cpp-actions">
+          <button id="btn-cut-inspect" class="cpp-btn inspect" type="button">Inspect</button>
+          <button id="btn-cut-face-b" class="cpp-btn inspect hidden" type="button">Face B ↑</button>
+          <button id="btn-cut-face-a" class="cpp-btn inspect hidden" type="button">Face A ↓</button>
+          <button id="btn-cut-keep" class="cpp-btn keep" type="button">Keep on board</button>
+          <button id="btn-cut-stow" class="cpp-btn stow" type="button">← Move to tray</button>
+        </div>
+      </div>
+
+      <!-- HOVER ZOOM LOUPE FOR SERIAL SLICES -->
+      <div id="slice-zoom-loupe" aria-hidden="true">
+        <div class="lz-head"><span id="lz-title">S1</span><span id="lz-coord">Y = +6 mm</span></div>
+        <canvas id="lz-canvas" width="240" height="240"></canvas>
+        <div id="lz-tags" class="lz-tags"></div>
+        <div class="lz-note">Click slice to split &amp; inspect both complementary faces</div>
+      </div>
+
+      <div id="hover-cursor-tip" aria-hidden="true"><b>Click</b> to position block</div>
+      <div id="legend" aria-label="Structure legend"></div>
+      <footer class="stage-foot">
+        <span id="stage-hint">Drag to orbit · Shift+drag pan · Wheel zoom</span>
+        <span id="scale-bar" title="Nominal calibrated mm scale"><span class="bar-line" id="scale-line"></span><span id="scale-txt">20 mm</span></span>
+        <button class="right" id="zoom-out" aria-label="Zoom out" type="button">−</button>
+        <span id="pct" aria-live="polite">100%</span>
+        <button id="zoom-in" aria-label="Zoom in" type="button">+</button>
+        <button id="btn-undo" aria-label="Undo last action" title="Undo last action" type="button" style="width:auto;padding:0 9px;font-size:11.5px">↶ Undo</button>
+      </footer>
+    </div>
+
+    <div id="tray" aria-label="Cassette block tray">
+      <div class="tray-head">
+        <b>Block tray (<span id="tray-count">0</span>)</b>
+        <span id="tray-sub" style="color:#8db6bc;font-size:11px">Sample en-face margins (A1–A4) and serial slice blocks (B–G)</span>
+        <button id="btn-popout" class="right hidden" type="button" title="Detach synced block tray into a separate window">↗ Detach block tray</button>
+      </div>
+      <div id="tray-cards">
+        <div class="tray-empty">No blocks sampled yet.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT RAIL: DEDICATED LIVE RCPATH G091 DATASET CHECKLIST -->
+  <aside class="right-rail" aria-label="RCPath G091 dataset checklist">
+    <div class="panel-card" id="checklist-card" style="flex:1">
+      <div class="card-head">
+        <div class="cap" id="chk-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>G091 Ink Checklist</span>
+        </div>
+        <output id="chk-prog">0/5</output>
+      </div>
+      <div id="chk-body"></div>
+    </div>
+  </aside>
+</main>
+
+<!-- RCPATH G091 WRONG-PLANE EN-FACE WARNING MODAL -->
+<div id="enface-warn-modal" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="efw-title" aria-describedby="efw-msg">
+  <div class="warn-modal-box" style="max-width:475px">
+    <div class="wm-head">
+      <span class="wm-icon" aria-hidden="true">⚠</span>
+      <div>
+        <div class="cap" style="color:#b45309;margin-bottom:2px">RCPath G091 · En-Face Margin Plane Warning</div>
+        <h2 id="efw-title" style="margin:0;font-size:15px">Cut crosses un-shaved en-face margin</h2>
+      </div>
+    </div>
+    <p id="efw-msg" style="margin:10px 0 14px;font-size:12.5px;color:#395357;line-height:1.5">This cut plane crosses an un-shaved surgical transection end in the wrong plane. RCPath G091 recommends shaving surgical ends <b>en face</b> before serial bread-slicing.</p>
+    <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap">
+      <button id="btn-efw-ignore" class="btn sm" type="button">Ignore &amp; cut anyway</button>
+      <button id="btn-efw-shave" class="btn primary sm" type="button">✂ Shave en-face end first</button>
+    </div>
+  </div>
+</div>
+
+<!-- RCPATH G091 THICK SLICE TIP MODAL (Triggered when moving a >5.5 mm slice to tray) -->
+<div id="thick-slice-modal" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="tsm-title" aria-describedby="tsm-msg">
+  <div class="warn-modal-box" style="max-width:470px">
+    <div class="wm-head">
+      <span class="wm-icon" aria-hidden="true">📏</span>
+      <div>
+        <div class="cap" style="color:#b45309;margin-bottom:2px">RCPath G091 · Axial Slice Thickness Tip</div>
+        <h2 id="tsm-title" style="margin:0;font-size:15px">Slice thicker than recommended (3–5 mm)</h2>
+      </div>
+    </div>
+    <p id="tsm-msg" style="margin:10px 0 14px;font-size:12.5px;color:#395357;line-height:1.5">RCPath G091 and ICCR guidelines recommend <b>3–5 mm</b> serial axial slices perpendicular to the duodenum so formalin fixation penetrates evenly and microscopic margin involvement (&lt;1 mm) is not missed between cuts.</p>
+    <div class="row" style="justify-content:flex-end;gap:7px;flex-wrap:wrap">
+      <button id="btn-tsm-thin" class="btn sm" type="button" style="border-color:#0284c7;color:#0369a1">✂ Inspect &amp; cut thinner</button>
+      <button id="btn-tsm-keep" class="btn sm" type="button">Keep on board</button>
+      <button id="btn-tsm-ack" class="btn primary sm" style="background:#b45309;border-color:#b45309" type="button">Acknowledge &amp; Move anyway</button>
+    </div>
+  </div>
+</div>
+
+<!-- SPECIMEN SETUP RESET WARNING MODAL -->
+<div id="reset-warn-modal" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="rwm-title" aria-describedby="rwm-msg">
+  <div class="warn-modal-box">
+    <div class="wm-head">
+      <span class="wm-icon" aria-hidden="true">⚠</span>
+      <div>
+        <div class="cap" style="color:#b45309;margin-bottom:2px">Specimen Setup Change</div>
+        <h2 id="rwm-title" style="margin:0;font-size:15px">Reset current case?</h2>
+      </div>
+    </div>
+    <p id="rwm-msg" style="margin:10px 0 14px;font-size:12.5px;color:#395357;line-height:1.48">Changing Specimen Setup will reset the active case and clear applied ink, cuts, slices, and blocks.</p>
+    <div class="row" style="justify-content:flex-end;gap:8px">
+      <button id="btn-rwm-cancel" class="btn" type="button">Cancel</button>
+      <button id="btn-rwm-confirm" class="btn primary" style="background:#b45309;border-color:#b45309" type="button">Reset &amp; Switch</button>
+    </div>
+  </div>
+</div>
+
+<!-- RCPATH G091 FORMATIVE REVIEW & BENCH REMINDER MODAL -->
+<div id="review-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="rev-modal-title">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div>
+        <div class="cap" style="margin-bottom:2px">RCPath G091 Formative Review &amp; Bench Reminder</div>
+        <h2 id="rev-modal-title" style="margin:0">Cut-Up Verification, Core Dataset Map &amp; Replay</h2>
+      </div>
+      <button id="btn-close-review" class="btn sm" type="button">✕ Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="callout info" style="margin-top:0">
+        <b>Formative teaching review only (Unvalidated schematic v0.3):</b> Never infer microscopic clearance, nodal status, or final TNM stage from schematic geometry. Always follow your local HPB departmental SOP.
+      </div>
+
+      <div id="review-summary-grid" class="rev-grid"></div>
+
+      <h3 style="margin:14px 0 6px;font-size:14px;color:var(--teal-dark)">Bench Reminder Cards (Real Specimen Cut-Up Items Beyond Schematic Mesh)</h3>
+      <div class="rev-grid">
+        <div class="rev-card">
+          <h3>Important RCPath G091 Margin Rules</h3>
+          <ul>
+            <li><b>SMA (Red), SMV (Blue) &amp; Posterior (Black):</b> clearance <b>&lt; 1 mm</b> constitutes involvement under G091.</li>
+            <li><b>Anterior surface (Yellow):</b> tumour must <b>breach</b> the surface for involvement — the 1 mm rule does <i>not</i> apply.</li>
+            <li><b>Post-neoadjuvant treatment:</b> record actual clearance (cut-off is less certain); sample tumour bed and fibrosis extensively.</li>
+            <li><b>Invasion items:</b> perineural invasion is a <b>core</b> item; small vessel invasion is <b>non-core</b> in G091.</li>
+          </ul>
+        </div>
+        <div class="rev-card">
+          <h3>Lymph Nodes — Target ≥ 15 Nodes</h3>
+          <p class="help" style="margin-top:0">Submit <b>all</b> identified lymph nodes entirely. Search systematically through:</p>
+          <ul>
+            <li>Anterior &amp; posterior pancreaticoduodenal tissue</li>
+            <li>Superior &amp; inferior pancreatic borders</li>
+            <li>Peripancreatic fat &amp; peribiliary tissue</li>
+            <li>Vascular groove &amp; uncinate process tissue</li>
+            <li>Mesenteric / perigastric fat (where present) &amp; separate node groups</li>
+          </ul>
+          <p class="help">If yield is low, submit remaining peripancreatic fat. Keep searching even after 15 nodes.</p>
+        </div>
+        <div class="rev-card">
+          <h3>Special Circumstances &amp; Documentation</h3>
+          <ul>
+            <li><b>Apparent complete response (post-NAT):</b> embed the entire resected pancreas.</li>
+            <li><b>Portal vein / SMV segment:</b> both vessel ends + tumour-to-vessel interface (or entire venous sleeve edge).</li>
+            <li><b>IPMN / MCN:</b> solid nodules, mucoid areas, cyst walls; embed entire lesion if no obvious invasion / HGD.</li>
+            <li><b>Additional:</b> sample suspicious metastatic deposits separately; follow local gallbladder protocol if present.</li>
+            <li><b>Bench records:</b> ink key, sequential slice map, block identification key &amp; neoadjuvant history checked.</li>
+          </ul>
+        </div>
+      </div>
+
+      <details style="margin-top:12px">
+        <summary style="cursor:pointer;font-weight:700;font-size:12.5px;color:var(--teal-dark)">RCPath G091 Core Dataset Fulfilment Reference Table</summary>
+        <table class="ds-table">
+          <thead><tr><th>Core dataset component</th><th>Blocks required to assess it</th></tr></thead>
+          <tbody>
+            <tr><td>Specimen type</td><td>Macroscopic documentation</td></tr>
+            <tr><td>Primary tumour site</td><td>Tumour, ampulla (G1/F8), CBD (G2/F9) &amp; pancreatic duct (G4/F10)</td></tr>
+            <tr><td>Maximum tumour dimension</td><td>Mapped sequential slices &amp; tumour sections</td></tr>
+            <tr><td>Histological type &amp; grade</td><td>Representative viable tumour (F1–F2)</td></tr>
+            <tr><td>Maximum extent of local invasion &amp; PNI</td><td>Infiltrating edge (F3–F4), pancreas (F5), peripancreatic fat (F6), duodenum (F7), adherent organs</td></tr>
+            <tr><td>Named vessel involvement</td><td>Tumour–vessel interface &amp; vascular ends (when resected)</td></tr>
+            <tr><td>Resection margin status</td><td>En-face ends (A1–A4) + inked SMA (B), SMV (C), Posterior (D), Anterior (E)</td></tr>
+            <tr><td>Lymph node status</td><td>All retrieved lymph nodes (target ≥ 15)</td></tr>
+            <tr><td>Treatment regression / Distant mets / Background</td><td>Tumour bed/fibrosis · Suspicious deposits · Background pancreas (G3) &amp; ducts (G4)</td></tr>
+            <tr><td>TNM stage &amp; R status</td><td>Combined macroscopic + microscopic findings</td></tr>
+          </tbody>
+        </table>
+      </details>
+
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+        <div class="row" style="flex-wrap:wrap">
+          <div class="cap" style="margin:0">Deterministic Replay &amp; De-identified JSON Log</div>
+          <button id="btn-replay-play" class="btn sm primary right" type="button">▶ Replay attempt</button>
+          <button id="btn-replay-step" class="btn sm" type="button">Step</button>
+          <button id="btn-export-json" class="btn sm" type="button">Copy JSON</button>
+          <button id="btn-download-json" class="btn sm" type="button">Download</button>
+        </div>
+        <div id="replay-status" class="help"></div>
+        <div class="log-box" id="log-box"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/*__LOADER_JS__*/
+/*__RAW_DATA__*/
+/*__ENGINE_JS__*/
+/*__UI_JS__*/
+</script>
+</body>
+</html>
