@@ -8,7 +8,7 @@
 /*__STYLES__*/
 </style>
 </head>
-<body class="pre-begin">
+<body class="pre-begin phase-ink">
 <div id="boot-loader" role="status" aria-label="Loading Pancreatic Specimen Lab">
   <canvas id="loader-gl"></canvas>
   <div id="loader-lbl-0" class="loader-lbl"></div>
@@ -246,6 +246,15 @@
       <div id="pins"></div>
       <div id="shave-targets" aria-label="Direct 3D en-face margin shave targets"></div>
       <div id="bottle-tags" aria-label="3D ink bottle bench labels"></div>
+      <!-- BENCH INK ACTION BAR NEAR 3D INK BOTTLES (01 Ink — no left rail needed!) -->
+      <div id="ink-board-bar" class="hidden" role="region" aria-label="Bench ink actions">
+        <span class="sop-tag" style="font-size:9px;padding:3px 6px">FOLLOW YOUR LOCAL LAB SOP</span>
+        <button id="btn-ink-auto-board" class="ib-btn primary" type="button">✦ Auto-ink</button>
+        <button id="btn-ink-check-board" class="ib-btn" type="button">Check</button>
+        <button id="btn-ink-clear-board" class="ib-btn" type="button">Clear</button>
+        <button id="btn-proceed-slice-board" class="ib-btn go" type="button">02 Slice &amp; Block →</button>
+        <div id="ink-board-feedback" class="hidden"></div>
+      </div>
       <button id="knife-3d-tag" class="knife-3d-tag hidden" type="button">PM40 Knife · Click to pick up</button>
       <nav class="cam-nav" id="cam-nav" aria-label="Camera views"></nav>
 

@@ -86,6 +86,8 @@
     sliceMin: -22,
     sliceMax: 20,
     specimenDrop: { dropY: 165, scale: [1, 1, 1] }, // Parked above frame until dither dissolves -> drops with spring jiggle!
+    bottleDrop: [0, 0, 0, 0, 0], // Per-bottle plop-in dropY when entering 01 Ink
+    bottleScale: [1, 1, 1, 1, 1], // Per-bottle spring bounce scale
     blockPlacing: false, // Big "+ Add Block" cassette placement active inside Slice View
     blockPosLocked: false, // True once user clicks slice to lock cassette position before Confirm
     siteKey: 'Pancreatic head',
@@ -1139,6 +1141,7 @@
         pivot: seg.pivot,
         alpha: pieceAlpha,
         highlight: state.hoveredPickId === seg.pickId && state.phase === 'slice' && !state.parallelSliceId && !state.trayFocusMode,
+        isSlice: seg.kind === 'slice',
         caps,
       };
     });
@@ -1374,25 +1377,84 @@
     ]);
   }
 
+  // Staggered springy plop-in animation for the 5 3D Ink Bottles whenever entering 01 Ink!
+  let bottlePlopRaf = 0;
+  function triggerBottlesPlop() {
+    if (bottlePlopRaf) cancelAnimationFrame(bottlePlopRaf);
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      state.bottleDrop = [0, 0, 0, 0, 0];
+      state.bottleScale = [1, 1, 1, 1, 1];
+      scheduleRender();
+      return;
+    }
+    const stagger = 55;
+    const dropDur = 210;
+    const bounceDur = 360;
+    const total = stagger * 4 + dropDur + bounceDur;
+    const t0 = performance.now();
+    state.bottleDrop = [44, 44, 44, 44, 44];
+    state.bottleScale = [0.92, 0.92, 0.92, 0.92, 0.92];
+    scheduleRender();
+    const tick = now => {
+      const el = now - t0;
+      for (let i = 0; i < 5; i++) {
+        const local = el - i * stagger;
+        if (local <= 0) {
+          state.bottleDrop[i] = 44;
+          state.bottleScale[i] = 0.92;
+        } else if (local < dropDur) {
+          const u = local / dropDur;
+          state.bottleDrop[i] = 44 * (1 - u * u * u);
+          state.bottleScale[i] = 0.92 + 0.08 * u;
+        } else if (local < dropDur + bounceDur) {
+          const v = (local - dropDur) / bounceDur;
+          const damp = Math.exp(-v * 5.6);
+          const osc = Math.sin(v * Math.PI * 2.8);
+          state.bottleDrop[i] = Math.max(0, -osc) * 4.5 * damp;
+          state.bottleScale[i] = 1.0 + 0.11 * damp * osc;
+        } else {
+          state.bottleDrop[i] = 0;
+          state.bottleScale[i] = 1;
+        }
+      }
+      scheduleRender();
+      if (el < total) bottlePlopRaf = requestAnimationFrame(tick);
+      else {
+        bottlePlopRaf = 0;
+        state.bottleDrop = [0, 0, 0, 0, 0];
+        state.bottleScale = [1, 1, 1, 1, 1];
+        scheduleRender();
+      }
+    };
+    bottlePlopRaf = requestAnimationFrame(tick);
+  }
+
+  function projectFixedPoint(vx, vy, fixedScale) {
+    return [state.W * 0.5 + vx * fixedScale, state.H * 0.5 - vy * fixedScale];
+  }
+
   function buildKnife3DState(inReconPiP, parallelSlice, warn) {
     const visible = !state.preBegin && !inReconPiP && state.phase === 'slice' && state.gap === 0;
     if (!visible) return null;
 
     const bounds = getKnifeBounds();
     const isPar = Boolean(parallelSlice);
-    const restPos = isPar
-      ? [state.centre[0] + 54, state.centre[1] + (parallelSlice.axis === 'axial' ? 0 : -24), state.centre[2] + (parallelSlice.axis === 'axial' ? 32 : 16)]
-      : [state.centre[0] + 74, state.centre[1] - 26, state.centre[2] + 18];
-    const restRot = isPar && parallelSlice.axis === 'axial'
-      ? makeRotMatXYZ(-1.32, 0.0, -0.30)
-      : makeRotMatXYZ(0.24, -0.32, -0.10);
-    const restScale = isPar ? 0.34 : 0.37;
+    const fixedScale = Math.min(state.W, state.H) / 160;
+    const halfW_u = (state.W * 0.5) / fixedScale;
+    const halfH_u = (state.H * 0.5) / fixedScale;
+
+    // Magnetic bench cradle & resting 3D PM40 knife stay in FIXED 3D bench space at bottom-right (NEVER rotate with specimen!)
+    const restPos = [halfW_u - 42, -halfH_u + 24, 0];
+    const restRot = makeRotMatXYZ(0.32, -0.34, -0.10);
+    const restScale = 0.36;
 
     if (!state.knifeHeld) {
-      const hoverLift = state.knifeHoverId === 250 ? 2.8 : 0;
+      const hoverLift = state.knifeHoverId === 250 ? 2.6 : 0;
       const pos = [restPos[0], restPos[1] + hoverLift, restPos[2]];
       return {
         visible: true, held: false, showCradle: true,
+        restFixed: true, knifeFixed: true, fixedScale,
         restPos, restRot, restScale,
         pos, rot: restRot, scale: restScale,
         hoverKnife: state.knifeHoverId === 250,
@@ -1429,6 +1491,7 @@
 
     return {
       visible: true, held: true, showCradle: true,
+      restFixed: true, knifeFixed: false, fixedScale,
       restPos, restRot, restScale,
       pos, rot, scale: isPar ? 0.48 : 0.56,
       hoverKnife: false,
@@ -1448,9 +1511,11 @@
     const rect = stage.getBoundingClientRect();
     const toCssX = state.W ? (rect.width || 800) / state.W : 1;
     const toCssY = state.H ? (rect.height || 600) / state.H : 1;
-    const [sx, sy] = projectPoint(knife3D.restPos[0] + 8, knife3D.restPos[1] - 9, knife3D.restPos[2]);
+    const [sx, sy] = knife3D.restFixed
+      ? projectFixedPoint(knife3D.restPos[0] + 6, knife3D.restPos[1] - 9, knife3D.fixedScale)
+      : projectPoint(knife3D.restPos[0] + 8, knife3D.restPos[1] - 9, knife3D.restPos[2]);
     const px = Math.max(92, Math.min((rect.width || 800) - 96, sx * toCssX));
-    const py = Math.max(70, Math.min((rect.height || 600) - 56, sy * toCssY));
+    const py = Math.max(70, Math.min((rect.height || 600) - 52, sy * toCssY));
     tag.style.left = Math.round(px) + 'px';
     tag.style.top = Math.round(py) + 'px';
     tag.classList.toggle('setdown', knife3D.held);
@@ -1462,9 +1527,14 @@
     const { head } = getProcedureFlags();
     const visible = !state.preBegin && !inReconPiP && state.phase === 'ink' && head;
     if (!visible) return null;
-    const scale = 0.66;
-    const trayPos = [state.centre[0] + 14, state.centre[1] - 50, state.centre[2] + 24];
-    const spacing = 22.5 * scale;
+    const fixedScale = Math.min(state.W, state.H) / 160;
+    const halfW_u = (state.W * 0.5) / fixedScale;
+    const halfH_u = (state.H * 0.5) / fixedScale;
+    const scale = 0.68;
+    // Anchored in FIXED 3D bench space at bottom-left/center (NEVER rotates when rotating the specimen!)
+    const trayPos = [-Math.min(26, halfW_u * 0.20), -halfH_u + 24, 0];
+    const tiltRot = makeRotMatXYZ(0.24, 0.0, 0.0);
+    const spacing = 22.8 * scale;
     const shortTag = { 1: 'Post', 2: 'SMV', 3: 'SMA', 4: 'Neck', 5: 'Ant' };
     const items = SURFACE_REGIONS.map((r, i) => {
       const xOff = (i - 2) * spacing;
@@ -1476,16 +1546,21 @@
         hex: state.sopColors[r.id].hex,
         rgb,
         pos: [trayPos[0] + xOff, trayPos[1], trayPos[2]],
+        dropY: state.bottleDrop[i] || 0,
+        scaleMul: state.bottleScale[i] || 1,
         active: state.activeBrushRegion === r.id,
         hovered: state.knifeHoverId === (240 + r.id),
         done: Boolean(state.inkHexMap[r.id] && state.inkHexMap[r.id].toLowerCase() === state.sopColors[r.id].hex.toLowerCase()),
       };
     });
-    return { visible: true, trayPos, scale, items };
+    return { visible: true, fixed: true, fixedScale, rot: tiltRot, trayRot: tiltRot, trayPos, scale, items };
   }
 
   function updateBottleTags(bottles3D) {
     const wrap = $('#bottle-tags');
+    const bar = $('#ink-board-bar');
+    const showBar = Boolean(!state.preBegin && state.phase === 'ink' && !state.trayFocusMode);
+    if (bar) bar.classList.toggle('hidden', !showBar);
     if (!wrap) return;
     if (!bottles3D || !bottles3D.visible || state.trayFocusMode) {
       if (wrap.childElementCount) wrap.replaceChildren();
@@ -1496,29 +1571,48 @@
     const toCssX = state.W ? cssW / state.W : 1, toCssY = state.H ? cssH / state.H : 1;
     const existing = new Map(Array.from(wrap.children).map(el => [Number(el.dataset.rid), el]));
     bottles3D.items.forEach(b => {
-      let btn = existing.get(b.regionId);
-      if (!btn) {
-        btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btag';
-        btn.dataset.rid = String(b.regionId);
-        btn.onclick = () => {
+      let el = existing.get(b.regionId);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'btag';
+        el.dataset.rid = String(b.regionId);
+        el.setAttribute('role', 'button');
+        el.setAttribute('tabindex', '0');
+        el.innerHTML = `<span class="btag-dot"></span><span class="btag-lbl"></span><span class="btag-done"></span><label class="btag-edit" title="Customise SOP colour">✎<input type="color" aria-label="Customise ${b.short} ink colour"></label>`;
+        el.onclick = e => {
+          if (e.target.closest('.btag-edit')) return;
           state.activeBrushRegion = b.regionId;
           state.highlightRegion = b.regionId;
           syncInkUI();
           scheduleRender();
         };
-        btn.onmouseenter = () => { state.knifeHoverId = 240 + b.regionId; state.highlightRegion = b.regionId; scheduleRender(); };
-        btn.onmouseleave = () => { state.knifeHoverId = 0; state.highlightRegion = 0; scheduleRender(); };
-        wrap.append(btn);
+        el.onmouseenter = () => { state.knifeHoverId = 240 + b.regionId; state.highlightRegion = b.regionId; scheduleRender(); };
+        el.onmouseleave = () => { state.knifeHoverId = 0; state.highlightRegion = 0; scheduleRender(); };
+        const picker = el.querySelector('input[type=color]');
+        picker.oninput = e => {
+          e.stopPropagation();
+          const newHex = picker.value;
+          const prevHex = state.sopColors[b.regionId].hex;
+          state.sopColors[b.regionId] = { hex: newHex, name: `Custom (${newHex})` };
+          if (state.inkHexMap[b.regionId] && state.inkHexMap[b.regionId].toLowerCase() === prevHex.toLowerCase()) {
+            state.inkHexMap[b.regionId] = newHex;
+            refreshAllSliceTextures();
+          }
+          syncInkUI(); renderChecklist(); scheduleRender();
+        };
+        wrap.append(el);
       }
-      const [sx, sy] = projectPoint(b.pos[0], b.pos[1] - 4.5, b.pos[2]);
-      const px = Math.max(36, Math.min(cssW - 36, sx * toCssX));
+      const [sx, sy] = projectFixedPoint(b.pos[0], b.pos[1] - 5.2, bottles3D.fixedScale);
+      const px = Math.max(40, Math.min(cssW - 40, sx * toCssX));
       const py = Math.max(66, Math.min(cssH - 54, sy * toCssY));
-      btn.style.left = Math.round(px) + 'px';
-      btn.style.top = Math.round(py) + 'px';
-      btn.classList.toggle('active', b.active);
-      btn.innerHTML = `<span class="btag-dot" style="background:${b.hex}"></span><span>${b.short}</span>${b.done ? '<span class="btag-done">✓</span>' : ''}`;
+      el.style.left = Math.round(px) + 'px';
+      el.style.top = Math.round(py) + 'px';
+      el.classList.toggle('active', b.active);
+      el.querySelector('.btag-dot').style.background = b.hex;
+      el.querySelector('.btag-lbl').textContent = b.short;
+      el.querySelector('.btag-done').textContent = b.done ? '✓' : '';
+      const picker = el.querySelector('input[type=color]');
+      if (picker && picker.value.toLowerCase() !== b.hex.toLowerCase()) picker.value = b.hex;
     });
   }
 
@@ -1922,7 +2016,8 @@
       $('#cpp-title').textContent = `${sl.id} · ${thick.toFixed(1)} mm (${sl.axis === 'axial' ? 'Y' : 'X'} ${sl.lo >= 0 ? '+' : ''}${sl.lo.toFixed(1)}..${sl.hi >= 0 ? '+' : ''}${sl.hi.toFixed(1)})`;
       const isThick = thick > 5.5;
       $('#cpp-note').classList.toggle('hidden', !isThick);
-      if (isThick) $('#cpp-note').textContent = `RCPath G091 tip: ${thick.toFixed(1)} mm exceeds 3–5 mm target — inspect to cut thinner or keep on board.`;
+      const thickStr = String(Number(thick.toFixed(1)));
+      if (isThick) $('#cpp-note').textContent = `TOO LARGE! ${thickStr} mm. RCPath G091 recommends 3–5 mm.`;
       $('#btn-cut-inspect').classList.remove('hidden');
       $('#btn-cut-face-b').classList.add('hidden');
       $('#btn-cut-face-a').classList.add('hidden');
@@ -2129,8 +2224,10 @@
 
   // 2-Step Workflow Phase Switching (01 Ink <-> 02 Slice & Block)
   function setPhase(phase) {
+    const prevPhase = state.phase;
     const next = phase === 'ink' ? 'ink' : 'slice';
     state.phase = next;
+    document.body.classList.toggle('phase-ink', next === 'ink');
     if (next !== 'slice' && state.trayFocusMode) setTrayFocusMode(false);
     if (next !== 'slice' && state.boardSlicesActive) {
       state.boardSlicesActive = false;
@@ -2171,7 +2268,13 @@
     }
     updateStageBanner();
     syncAllUI();
-    smoothReveal($('#panel-' + next));
+    resize();
+    setTimeout(resize, 80);
+    if (next === 'ink' && !state.preBegin && prevPhase !== 'ink') {
+      triggerBottlesPlop();
+    } else if (next === 'slice') {
+      smoothReveal($('#panel-slice'));
+    }
     scheduleRender();
   }
 
@@ -2349,6 +2452,12 @@
     box.style.marginTop = '7px';
     $('#ink-feedback').replaceChildren(box);
     streamAffectText(box, parts.join(' '), { speed: 42, status: 'Checking SOP margins…', doneLabel: 'SOP Ink Check' });
+    const boardFb = $('#ink-board-feedback');
+    if (boardFb) {
+      boardFb.classList.remove('hidden', 'warn');
+      if (cls === 'warn') boardFb.classList.add('warn');
+      boardFb.textContent = parts.slice(0, 2).join(' ');
+    }
     logEvent('check_ink', { matched: matched.length, mismatched: mismatched.length, missing: missing.length });
   }
 
@@ -2701,7 +2810,8 @@
     const thick = Math.round((sl.hi - sl.lo) * 10) / 10;
     if (!bypassThickTip && thick > RCPATH_MAX_SLICE_MM) {
       state.pendingThickStow = { sliceId: sl.id, onDone };
-      $('#tsm-title').textContent = `${sl.id} is ${thick.toFixed(1)} mm thick (recommended: 3–5 mm)`;
+      const thickStr = String(Number(thick.toFixed(1)));
+      $('#tsm-title').textContent = `TOO LARGE! ${thickStr} mm. RCPath G091 recommends 3–5 mm.`;
       $('#tsm-msg').innerHTML = `<b>RCPath G091</b> &amp; ICCR axial slicing guidelines recommend <b>3–5 mm</b> serial slices perpendicular to the duodenum so formalin penetrates evenly and closest margin involvement (&lt;1 mm) is not missed between cuts. You can thin <b>${sl.id}</b> in Slice View, keep it on the board, or acknowledge and move it to the tray anyway.`;
       $('#thick-slice-modal').classList.remove('hidden');
       smoothReveal($('#thick-slice-modal .warn-modal-box'));
@@ -4058,11 +4168,12 @@
     smoothReveal($('#setup-body'));
   };
 
-  // Big BEGIN button on main board -> reveals side panels with AffectUI AI-answer text animation!
+  // Big BEGIN button on main board -> reveals side panels + plops 3D Ink Bottles onto the board + AffectUI AI text reveal!
   function beginCutUpSession() {
     if (!state.preBegin) return;
     state.preBegin = false;
     document.body.classList.remove('pre-begin');
+    document.body.classList.toggle('phase-ink', state.phase === 'ink');
     $('#setup-body').classList.add('hidden');
     $('#btn-toggle-setup').setAttribute('aria-expanded', 'false');
     $('#landmarks-panel').classList.add('hidden');
@@ -4071,19 +4182,11 @@
     resize();
     setTimeout(resize, 120);
 
-    // Trigger AffectUI AI-answer card pop-in + word-by-word blurred text streaming across the newly revealed side panels!
-    const leftCard = $('#panel-ink');
+    // Plop the 5 3D Ink Bottles smoothly onto the cutting board when starting in 01 Ink!
+    if (state.phase === 'ink') triggerBottlesPlop();
+
+    // AffectUI AI-answer card pop-in + word-by-word blurred text streaming across the checklist panel!
     const rightCard = $('#checklist-card');
-    if (leftCard) {
-      leftCard.classList.remove('ansc-card-in');
-      void leftCard.offsetWidth;
-      leftCard.classList.add('ansc-card-in');
-      const helpP = leftCard.querySelector('#ink-controls p.help');
-      if (helpP) {
-        const fullTxt = helpP.textContent.trim();
-        streamAffectText(helpP, fullTxt, { speed: 46, status: 'Initializing Ink Bench…' });
-      }
-    }
     if (rightCard) {
       rightCard.classList.remove('ansc-card-in');
       void rightCard.offsetWidth;
@@ -4172,10 +4275,12 @@
     $('#reset-warn-modal').classList.add('hidden');
     state.pendingReset = null;
     state.phase = 'ink';
+    document.body.classList.add('phase-ink');
+    if ($('#ink-board-feedback')) $('#ink-board-feedback').classList.add('hidden');
     setupProcedure(true);
     updateStageBanner();
-    // Whenever you change or reset the specimen, drop it in from above with a soft springy plop!
-    if (nextMode !== undefined || nextSite !== undefined) {
+    // Only drop/plop the specimen when switching to a DIFFERENT procedure (physical specimen type), NOT tumour centre!
+    if (nextMode !== undefined) {
       triggerSpecimenPlop();
     }
   }
@@ -4236,7 +4341,15 @@
   $('#site').onchange = () => {
     const nextSite = $('#site').value;
     if (nextSite === state.siteKey) return;
-    if (!hasActiveCaseWork()) { fullCaseReset(undefined, nextSite, undefined); return; }
+    if (!hasActiveCaseWork()) {
+      // Smoothly move tumour inside the same specimen (no drop/plop animation!)
+      state.siteKey = nextSite;
+      buildLandmarks();
+      updateKnifeContour();
+      syncAllUI();
+      scheduleRender();
+      return;
+    }
     openSpecimenResetWarning('site', nextSite, state.siteKey);
   };
   $('#tumour-size').oninput = () => {
@@ -4275,23 +4388,32 @@
   // Always-visible Reset
   $('#btn-reset').onclick = () => fullCaseReset(undefined, undefined);
 
-  // Ink controls
-  $('#btn-ink-check').onclick = runInkCheck;
-  $('#btn-ink-auto').onclick = () => {
+  // Ink controls (both legacy rail handlers & on-board bench bar near the 3D ink bottles!)
+  const doInkAuto = () => {
     state.hintUsed = true;
     SURFACE_REGIONS.forEach(r => { state.inkHexMap[r.id] = state.sopColors[r.id].hex; });
     refreshAllSliceTextures();
     logEvent('ink_auto_all', { count: 5 });
+    const boardFb = $('#ink-board-feedback');
+    if (boardFb) { boardFb.classList.remove('hidden', 'warn'); boardFb.textContent = 'All 5 surfaces auto-inked to your SOP palette.'; }
     syncAllUI(); scheduleRender();
   };
-  $('#btn-ink-clear').onclick = () => {
+  const doInkClear = () => {
     state.inkHexMap = {};
     $('#ink-feedback').innerHTML = '';
+    if ($('#ink-board-feedback')) $('#ink-board-feedback').classList.add('hidden');
     refreshAllSliceTextures();
     logEvent('ink_clear', {});
     syncAllUI(); scheduleRender();
   };
+  $('#btn-ink-check').onclick = runInkCheck;
+  $('#btn-ink-auto').onclick = doInkAuto;
+  $('#btn-ink-clear').onclick = doInkClear;
   $('#btn-proceed-slice').onclick = () => setPhase('slice');
+  if ($('#btn-ink-check-board')) $('#btn-ink-check-board').onclick = runInkCheck;
+  if ($('#btn-ink-auto-board')) $('#btn-ink-auto-board').onclick = doInkAuto;
+  if ($('#btn-ink-clear-board')) $('#btn-ink-clear-board').onclick = doInkClear;
+  if ($('#btn-proceed-slice-board')) $('#btn-proceed-slice-board').onclick = () => setPhase('slice');
 
   // Slice controls: collapse separation
   $('#btn-collapse-sep').onclick = () => {
@@ -4442,13 +4564,13 @@
   let lastHoverPickTs = 0;
   const hoverTip = $('#hover-cursor-tip');
   stage.onpointerdown = e => {
-    if (e.target.closest('button, input, select, label') || e.target.closest('#slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets, #bottle-tags, #knife-3d-tag, #knife-hud, #slice-block-bar, #btn-begin-wrap')) return;
+    if (e.target.closest('button, input, select, label') || e.target.closest('#slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets, #bottle-tags, #ink-board-bar, #knife-3d-tag, #knife-hud, #slice-block-bar, #btn-begin-wrap')) return;
     stage.setPointerCapture(e.pointerId);
     drag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), btn: e.button, yaw0: state.yaw, pitch0: state.pitch, pan0: [...state.pan], isPan: e.shiftKey || e.button === 2, moved: false };
   };
   stage.onpointermove = e => {
     const rect = stage.getBoundingClientRect();
-    const overUI = Boolean(e.target.closest('button, input, select, label, #slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets, #bottle-tags, #knife-3d-tag, #knife-hud, #slice-block-bar, #btn-begin-wrap, footer.stage-foot, nav.cam-nav'));
+    const overUI = Boolean(e.target.closest('button, input, select, label, #slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets, #bottle-tags, #ink-board-bar, #knife-3d-tag, #knife-hud, #slice-block-bar, #btn-begin-wrap, footer.stage-foot, nav.cam-nav'));
     stage.classList.toggle('knife-hover-ui', state.knifeHeld && overUI);
 
     // 1. LIVE 3D PM40 KNIFE DRAGGING: move mouse -> 3D knife + cutting plane follow smoothly in real time!

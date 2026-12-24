@@ -844,9 +844,10 @@ function createWebGL2Renderer(canvas, meshes) {
   out vec4 fragColor;
   void main(){ fragColor = uColor; }`;
 
-  // Shaded 3D Metallic PM40 Knife & Bench Cradle Shader
+  // Shaded 3D Metallic PM40 Knife, Bench Cradle & Ink Bottles Shader (supports world-space AND fixed camera-space bench props!)
   const knifeVS = `#version 300 es
   precision highp float;
+  precision highp int;
   layout(location=0) in vec3 aPos;
   layout(location=1) in vec3 aNorm;
   layout(location=2) in vec3 aCol;
@@ -858,15 +859,27 @@ function createWebGL2Renderer(canvas, meshes) {
   uniform vec3 uKnifePos;
   uniform mat3 uKnifeRot;
   uniform float uKnifeScale;
+  uniform int uFixedSpace;
+  uniform float uFixedScale;
   out vec3 vViewNorm;
   out vec3 vCol;
   void main(){
-    vec3 worldPos = uKnifePos + uKnifeRot * (aPos * uKnifeScale);
-    vec3 worldNorm = normalize(uKnifeRot * aNorm);
-    vec3 vp = uViewRot * (worldPos - uCentre);
-    vViewNorm = normalize(uViewRot * worldNorm);
-    vCol = aCol;
-    gl_Position = vec4((vp.x * uZoomScale + uPan.x) / (uViewport.x * 0.5), (vp.y * uZoomScale + uPan.y) / (uViewport.y * 0.5), -vp.z / 520.0 - 0.0012, 1.0);
+    vec3 rotPos = uKnifeRot * (aPos * uKnifeScale);
+    vec3 rotNorm = normalize(uKnifeRot * aNorm);
+    vec3 vp;
+    if(uFixedSpace == 1){
+      // Anchored in fixed 3D bench space (stays put while user rotates/zooms/pans the specimen!)
+      vp = uKnifePos + rotPos;
+      vViewNorm = rotNorm;
+      vCol = aCol;
+      gl_Position = vec4((vp.x * uFixedScale) / (uViewport.x * 0.5), (vp.y * uFixedScale) / (uViewport.y * 0.5), -vp.z / 520.0 - 0.18, 1.0);
+    } else {
+      vec3 worldPos = uKnifePos + rotPos;
+      vp = uViewRot * (worldPos - uCentre);
+      vViewNorm = normalize(uViewRot * rotNorm);
+      vCol = aCol;
+      gl_Position = vec4((vp.x * uZoomScale + uPan.x) / (uViewport.x * 0.5), (vp.y * uZoomScale + uPan.y) / (uViewport.y * 0.5), -vp.z / 520.0 - 0.0012, 1.0);
+    }
   }`;
 
   const knifeFS = `#version 300 es
@@ -1578,7 +1591,7 @@ function createWebGL2Renderer(canvas, meshes) {
       if (activeBlockDraft) renderPrism(activeBlockDraft, true, false);
     }
 
-    // 3D Physical PM40 Knife + Magnetic Bench Cradle!
+    // 3D Physical PM40 Knife + Magnetic Bench Cradle (Cradle & Resting Knife stay FIXED on the bench when rotating specimen!)
     if (knife3D && knife3D.visible && !reconstructedMode) {
       gl.useProgram(progKnife);
       gl.uniform3fv(gl.getUniformLocation(progKnife, 'uCentre'), centre);
@@ -1586,11 +1599,13 @@ function createWebGL2Renderer(canvas, meshes) {
       gl.uniform2f(gl.getUniformLocation(progKnife, 'uViewport'), W, H);
       gl.uniform1f(gl.getUniformLocation(progKnife, 'uZoomScale'), zoomScale);
       gl.uniform2fv(gl.getUniformLocation(progKnife, 'uPan'), pan);
+      gl.uniform1f(gl.getUniformLocation(progKnife, 'uFixedScale'), knife3D.fixedScale || (Math.min(W, H) / 160));
       gl.uniform3fv(gl.getUniformLocation(progKnife, 'uMulColor'), [1, 1, 1]);
       gl.enable(gl.DEPTH_TEST);
       gl.disable(gl.CULL_FACE);
 
       if (knife3D.showCradle && knife3D.restPos && knife3D.restRot) {
+        gl.uniform1i(gl.getUniformLocation(progKnife, 'uFixedSpace'), knife3D.restFixed ? 1 : 0);
         gl.uniform3fv(gl.getUniformLocation(progKnife, 'uKnifePos'), knife3D.restPos);
         gl.uniformMatrix3fv(gl.getUniformLocation(progKnife, 'uKnifeRot'), false, knife3D.restRot);
         gl.uniform1f(gl.getUniformLocation(progKnife, 'uKnifeScale'), knife3D.restScale || 0.44);
@@ -1603,6 +1618,7 @@ function createWebGL2Renderer(canvas, meshes) {
       }
 
       if (knife3D.pos && knife3D.rot) {
+        gl.uniform1i(gl.getUniformLocation(progKnife, 'uFixedSpace'), knife3D.knifeFixed ? 1 : 0);
         gl.uniform3fv(gl.getUniformLocation(progKnife, 'uKnifePos'), knife3D.pos);
         gl.uniformMatrix3fv(gl.getUniformLocation(progKnife, 'uKnifeRot'), false, knife3D.rot);
         gl.uniform1f(gl.getUniformLocation(progKnife, 'uKnifeScale'), knife3D.scale || 0.46);
@@ -1617,7 +1633,7 @@ function createWebGL2Renderer(canvas, meshes) {
       gl.enable(gl.CULL_FACE);
     }
 
-    // 3D Tissue-Dye Ink Bottles on the cutting board (01 Ink phase!)
+    // 3D Tissue-Dye Ink Bottles in FIXED bench space (01 Ink — stay anchored in place while rotating the specimen!)
     if (bottles3D && bottles3D.visible && !reconstructedMode) {
       gl.useProgram(progKnife);
       gl.uniform3fv(gl.getUniformLocation(progKnife, 'uCentre'), centre);
@@ -1625,10 +1641,12 @@ function createWebGL2Renderer(canvas, meshes) {
       gl.uniform2f(gl.getUniformLocation(progKnife, 'uViewport'), W, H);
       gl.uniform1f(gl.getUniformLocation(progKnife, 'uZoomScale'), zoomScale);
       gl.uniform2fv(gl.getUniformLocation(progKnife, 'uPan'), pan);
+      gl.uniform1i(gl.getUniformLocation(progKnife, 'uFixedSpace'), bottles3D.fixed ? 1 : 0);
+      gl.uniform1f(gl.getUniformLocation(progKnife, 'uFixedScale'), bottles3D.fixedScale || (Math.min(W, H) / 160));
       gl.enable(gl.DEPTH_TEST);
       gl.disable(gl.CULL_FACE);
 
-      const idRot = new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+      const idRot = bottles3D.rot || new Float32Array([1,0,0, 0,1,0, 0,0,1]);
       const bScale = bottles3D.scale || 0.74;
       if (bottles3D.trayPos) {
         gl.uniform3fv(gl.getUniformLocation(progKnife, 'uKnifePos'), bottles3D.trayPos);
@@ -1643,13 +1661,14 @@ function createWebGL2Renderer(canvas, meshes) {
       }
 
       for (const b of (bottles3D.items || [])) {
-        const liftY = b.active ? 5.2 : (b.hovered ? 2.4 : 0);
+        const liftY = (b.active ? 4.8 : (b.hovered ? 2.2 : 0)) + (b.dropY || 0);
         const pos = [b.pos[0], b.pos[1] + liftY, b.pos[2]];
         const hot = b.active || b.hovered;
+        const sc = bScale * (b.scaleMul || 1.0);
         // 1. Coloured dye bottle body
         gl.uniform3fv(gl.getUniformLocation(progKnife, 'uKnifePos'), pos);
         gl.uniformMatrix3fv(gl.getUniformLocation(progKnife, 'uKnifeRot'), false, idRot);
-        gl.uniform1f(gl.getUniformLocation(progKnife, 'uKnifeScale'), bScale);
+        gl.uniform1f(gl.getUniformLocation(progKnife, 'uKnifeScale'), sc);
         gl.uniform1f(gl.getUniformLocation(progKnife, 'uAlpha'), 1.0);
         gl.uniform3fv(gl.getUniformLocation(progKnife, 'uMulColor'), b.rgb);
         gl.uniform3fv(gl.getUniformLocation(progKnife, 'uTint'), [0.95, 1.0, 0.98]);
@@ -1665,7 +1684,7 @@ function createWebGL2Renderer(canvas, meshes) {
         gl.drawArrays(gl.TRIANGLES, 0, bottleLabelVao.count);
 
         // 3. Screw cap + nozzle tip (pops up & tilts slightly open when selected!)
-        const capPos = b.active ? [pos[0] + 3.8, pos[1] + 4.4, pos[2]] : pos;
+        const capPos = b.active ? [pos[0] + 3.4, pos[1] + 4.0, pos[2]] : pos;
         const capRot = b.active
           ? new Float32Array([0.866, 0.5, 0, -0.5, 0.866, 0, 0, 0, 1])
           : idRot;
@@ -1793,28 +1812,33 @@ function createWebGL2Renderer(canvas, meshes) {
       gl.disable(gl.CULL_FACE);
 
       if (hasKnifePick) {
+        gl.uniform1f(gl.getUniformLocation(progKnifePick, 'uFixedScale'), knife3D.fixedScale || (Math.min(W, H) / 160));
         if (knife3D.showCradle && knife3D.restPos && knife3D.restRot) {
+          gl.uniform1i(gl.getUniformLocation(progKnifePick, 'uFixedSpace'), knife3D.restFixed ? 1 : 0);
           gl.uniform3fv(gl.getUniformLocation(progKnifePick, 'uKnifePos'), knife3D.restPos);
           gl.uniformMatrix3fv(gl.getUniformLocation(progKnifePick, 'uKnifeRot'), false, knife3D.restRot);
-          gl.uniform1f(gl.getUniformLocation(progKnifePick, 'uKnifeScale'), (knife3D.restScale || 0.44) * 1.18);
+          gl.uniform1f(gl.getUniformLocation(progKnifePick, 'uKnifeScale'), (knife3D.restScale || 0.44) * 1.20);
           gl.uniform1i(gl.getUniformLocation(progKnifePick, 'uPickPieceId'), knife3D.held ? 251 : 250);
           gl.bindVertexArray(cradleVao.vao);
           gl.drawArrays(gl.TRIANGLES, 0, cradleVao.count);
         }
         if (!knife3D.held && knife3D.pos && knife3D.rot) {
+          gl.uniform1i(gl.getUniformLocation(progKnifePick, 'uFixedSpace'), knife3D.knifeFixed ? 1 : 0);
           gl.uniform3fv(gl.getUniformLocation(progKnifePick, 'uKnifePos'), knife3D.pos);
           gl.uniformMatrix3fv(gl.getUniformLocation(progKnifePick, 'uKnifeRot'), false, knife3D.rot);
-          gl.uniform1f(gl.getUniformLocation(progKnifePick, 'uKnifeScale'), (knife3D.scale || 0.46) * 1.15);
+          gl.uniform1f(gl.getUniformLocation(progKnifePick, 'uKnifeScale'), (knife3D.scale || 0.46) * 1.18);
           gl.uniform1i(gl.getUniformLocation(progKnifePick, 'uPickPieceId'), 250);
           gl.bindVertexArray(knifeVao.vao);
           gl.drawArrays(gl.TRIANGLES, 0, knifeVao.count);
         }
       }
       if (hasBottlePick) {
-        const idRot = new Float32Array([1,0,0, 0,1,0, 0,0,1]);
-        const bScale = (bottles3D.scale || 0.74) * 1.15;
+        const idRot = bottles3D.rot || new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+        const bScale = (bottles3D.scale || 0.74) * 1.18;
+        gl.uniform1i(gl.getUniformLocation(progKnifePick, 'uFixedSpace'), bottles3D.fixed ? 1 : 0);
+        gl.uniform1f(gl.getUniformLocation(progKnifePick, 'uFixedScale'), bottles3D.fixedScale || (Math.min(W, H) / 160));
         for (const b of bottles3D.items) {
-          const liftY = b.active ? 5.2 : (b.hovered ? 2.4 : 0);
+          const liftY = (b.active ? 4.8 : (b.hovered ? 2.2 : 0)) + (b.dropY || 0);
           gl.uniform3fv(gl.getUniformLocation(progKnifePick, 'uKnifePos'), [b.pos[0], b.pos[1] + liftY, b.pos[2]]);
           gl.uniformMatrix3fv(gl.getUniformLocation(progKnifePick, 'uKnifeRot'), false, idRot);
           gl.uniform1f(gl.getUniformLocation(progKnifePick, 'uKnifeScale'), bScale);
@@ -1828,12 +1852,38 @@ function createWebGL2Renderer(canvas, meshes) {
       gl.enable(gl.CULL_FACE);
     }
 
-    const readX = Math.max(0, Math.min(W - 1, Math.round(pxX)));
-    const readY = Math.max(0, Math.min(H - 1, Math.round(H - 1 - pxY)));
-    const out = new Uint8Array(4);
-    gl.readPixels(readX, readY, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    // Generous 19x19 px neighbourhood hitbox so thin 3-5 mm slices on the board are effortless to select!
+    const R = 9;
+    const cx = Math.max(0, Math.min(W - 1, Math.round(pxX)));
+    const cy = Math.max(0, Math.min(H - 1, Math.round(H - 1 - pxY)));
+    const x0 = Math.max(0, cx - R), y0 = Math.max(0, cy - R);
+    const rw = Math.min(W, cx + R + 1) - x0;
+    const rh = Math.min(H, cy + R + 1) - y0;
+    const buf = new Uint8Array(rw * rh * 4);
+    gl.readPixels(x0, y0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return out[2];
+
+    const lx = cx - x0, ly = cy - y0;
+    const centerPid = buf[(ly * rw + lx) * 4 + 2];
+    // Collect slice pickIds so a thin slice within ±9px gets generous priority even near a stump edge!
+    const slicePickSet = new Set();
+    if (boardPieces) {
+      for (const pc of boardPieces) if (pc.isSlice && pc.pickId) slicePickSet.add(pc.pickId);
+    }
+    if (centerPid >= 240 || (centerPid > 0 && slicePickSet.has(centerPid))) return centerPid;
+
+    let bestSlice = 0, bestSliceD2 = 1e9;
+    let bestAny = centerPid, bestAnyD2 = centerPid > 0 ? 0 : 1e9;
+    for (let dy = 0; dy < rh; dy++) {
+      for (let dx = 0; dx < rw; dx++) {
+        const pid = buf[(dy * rw + dx) * 4 + 2];
+        if (!pid) continue;
+        const d2 = (dx - lx) * (dx - lx) + (dy - ly) * (dy - ly);
+        if (slicePickSet.has(pid) && d2 < bestSliceD2) { bestSliceD2 = d2; bestSlice = pid; }
+        if (d2 < bestAnyD2) { bestAnyD2 = d2; bestAny = pid; }
+      }
+    }
+    return bestSlice || bestAny || 0;
   }
 
   return { drawScene, pickSurfaceAt, pickPieceAt, uploadCutTexture, uploadSliceTexture, clearSliceTextures };
