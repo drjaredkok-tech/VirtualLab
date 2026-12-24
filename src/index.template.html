@@ -81,7 +81,7 @@
       </div>
 
       <div id="ink-controls">
-        <p class="help" style="margin-top:0">Click a margin colour below, then click the specimen surface to paint. Click the tiny <b>✎</b> dot on any swatch to customise the colour to your lab SOP. CBD is left un-inked (sampled en face as A2).</p>
+        <p class="help" style="margin-top:0">Click any <b>3D ink bottle on the board</b> (or a swatch below) to pick up that dye, then click the specimen surface to paint. Click <b>✎</b> to customise any bottle colour to your lab SOP. CBD stays un-inked (sampled en face as A2).</p>
 
         <div id="palette-list" class="palette-list" role="group" aria-label="Margin ink colour palette"></div>
 
@@ -114,29 +114,22 @@
       </div>
 
       <div id="slice-controls">
-        <!-- P40 KNIFE REST PROMPT (Visible when P40 knife is not picked up yet) -->
+        <!-- PHYSICAL 3D PM40 KNIFE STATUS CARD (Replaces slider panel — drag the 3D knife directly on the board & click to cut!) -->
         <div id="knife-rest-note" class="callout info" style="margin-top:0">
-          <b>Pick up the PM40 knife</b> from the bottom-right of the specimen board to reveal the cutting plane (right-click or press <b>R</b> to flip plane). Click any <b>✂</b> ring on the specimen ends to shave en-face margins.
+          <b>Pick up the 3D PM40 knife</b> resting on the right side of the board. Drag the blade across the specimen and <b>click to slice</b> (right-click or <b>R</b> to rotate 90°). Click any <b>✂</b> ring on surgical ends for en-face shaves.
+          <div style="margin-top:7px"><button id="btn-pickup-knife-rail" class="btn sm primary" style="width:100%" type="button">Pick up 3D PM40 Knife</button></div>
         </div>
 
-        <!-- LIVE P40 KNIFE PLANE CONTROLS (Revealed only when P40 knife is picked up!) -->
-        <div id="knife-active-controls" class="hidden">
-          <label for="slice-axis">Dissection plane (Right-click or R to flip)
-            <select id="slice-axis">
-              <option value="axial" selected>Axial bread-slicing (Head · ⊥ duodenum)</option>
-              <option value="sagittal">Sagittal slicing (Body / Tail)</option>
-            </select>
-          </label>
-
-          <label class="row" for="slice-pos"><span id="slice-pos-label">Cut plane position</span> <output class="right" id="slice-pos-out">Y = +6.0 mm</output></label>
-          <input id="slice-pos" type="range" min="-22" max="20" step="0.5" value="6" aria-label="Slice plane position">
-
-          <div class="row" style="margin-top:8px">
-            <button id="btn-commit-slice" class="rounded-slide-btn" style="flex:1" type="button">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 4.5L9 15l-5 5 5-5 10.5-10.5z"/><path d="M14 10l2 2"/></svg>
-              <span>Commit knife cut</span>
-            </button>
-            <button id="btn-putdown-knife" class="btn sm" type="button" title="Put P40 knife back on rest (Esc)">Put down</button>
+        <!-- LIVE 3D KNIFE TELEMETRY CARD (Visible while holding the 3D PM40 knife — NO slider!) -->
+        <div id="knife-active-controls" class="knife-live-card hidden">
+          <div class="row" style="justify-content:space-between;margin-bottom:5px">
+            <span class="klc-pill" id="klc-plane-lbl">Axial · ⊥ Duodenum</span>
+            <output id="slice-pos-out">Y = +10.0 mm</output>
+          </div>
+          <p class="help" id="klc-hint" style="margin:0 0 8px">Move the 3D blade across the specimen and <b>click</b> to slice. <b>Right-click</b> or press <b>R</b> to rotate 90° · Drag to orbit.</p>
+          <div class="row">
+            <button id="btn-flip-plane-rail" class="btn sm" style="flex:1" type="button">↻ Rotate plane (R)</button>
+            <button id="btn-putdown-knife" class="btn sm" type="button" title="Set 3D PM40 knife back on cradle (Esc)">Set down (Esc)</button>
           </div>
         </div>
 
@@ -247,11 +240,13 @@
   <section class="center-stage" aria-label="Dissection stage and trays">
     <div id="stage">
       <canvas id="gl"></canvas>
-      <canvas id="board-dither-canvas" aria-hidden="true"></canvas>
+      <canvas id="board-dither-canvas" class="active" aria-hidden="true"></canvas>
       <svg id="pin-leaders" aria-hidden="true"></svg>
       <svg id="pop-leader" aria-hidden="true"></svg>
       <div id="pins"></div>
       <div id="shave-targets" aria-label="Direct 3D en-face margin shave targets"></div>
+      <div id="bottle-tags" aria-label="3D ink bottle bench labels"></div>
+      <button id="knife-3d-tag" class="knife-3d-tag hidden" type="button">PM40 Knife · Click to pick up</button>
       <nav class="cam-nav" id="cam-nav" aria-label="Camera views"></nav>
 
       <!-- SPECIMEN SETUP DROPDOWN ON THE SAME VISUAL WINDOW AS THE SPECIMEN/TRAY (SHINY SHIMMER TEXT!) -->
@@ -363,15 +358,15 @@
         <button id="btn-exit-parallel" class="par-exit-btn" type="button">← Exit slice view</button>
       </div>
 
-      <!-- HYBRID P40 KNIFE PLANE HUD (Visible when PM40 knife is held!) -->
+      <!-- HYBRID P40 KNIFE PLANE HUD (Visible when 3D PM40 knife is held!) -->
       <div id="knife-hud" class="hidden" role="region" aria-label="P40 knife plane controls">
         <span class="kh-badge">PM40</span>
         <div id="kh-plane-seg" class="kh-seg" role="group" aria-label="Cutting plane">
           <button id="kh-axial" type="button" aria-pressed="true">Axial (⊥ Duod.)</button>
           <button id="kh-sagittal" type="button" aria-pressed="false">Sagittal</button>
         </div>
-        <span id="kh-hint" class="kh-hint">Right-click or <b>R</b> to flip</span>
-        <button id="kh-putdown" class="kh-drop" type="button" title="Put P40 knife back on rest">Put down (Esc)</button>
+        <span id="kh-hint" class="kh-hint">Move &amp; <b>Click</b> to cut · Right-click or <b>R</b> to flip</span>
+        <button id="kh-putdown" class="kh-drop" type="button" title="Set 3D PM40 knife back on cradle">Set down (Esc)</button>
       </div>
 
       <!-- BIG PROMINENT "+ ADD BLOCK" BAR INSIDE SLICE VIEW -->
@@ -383,43 +378,6 @@
         </button>
         <button id="btn-sv-cancel-block" class="sv-cancel-btn hidden" type="button">Cancel (Esc)</button>
       </div>
-
-      <!-- MAGNETIC BENCH KNIFE REST: TACTILE PM40 PATHOLOGY TRIMMING KNIFE (Bottom-Right of Board) -->
-      <button id="p40-knife-dock" class="hidden" type="button" aria-pressed="false" title="Click to pick up PM40 macro-trimming knife">
-        <div class="p40-stage">
-          <svg class="p40-svg" viewBox="0 0 184 44" aria-hidden="true">
-            <defs>
-              <linearGradient id="p40Blade" x1="0" y1="0" x2="1" y2="0.2">
-                <stop offset="0%" stop-color="#e2e8f0"/>
-                <stop offset="45%" stop-color="#f8fafc"/>
-                <stop offset="75%" stop-color="#cbd5e1"/>
-                <stop offset="100%" stop-color="#94a3b8"/>
-              </linearGradient>
-              <linearGradient id="p40Handle" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#64748b"/>
-                <stop offset="45%" stop-color="#334155"/>
-                <stop offset="100%" stop-color="#0f172a"/>
-              </linearGradient>
-            </defs>
-            <!-- Long stainless PM40 trimming blade -->
-            <path d="M8 21 L106 16 L108 28 L16 29 C11 29 8 25 8 21 Z" fill="url(#p40Blade)" stroke="#475569" stroke-width="1"/>
-            <line x1="12" y1="26.5" x2="105" y2="25.8" stroke="#ffffffcc" stroke-width="1.2"/>
-            <!-- Blade clamp collar -->
-            <rect x="103" y="14" width="14" height="16" rx="2" fill="#94a3b8" stroke="#334155" stroke-width="1"/>
-            <circle cx="110" cy="22" r="2.2" fill="#1e293b"/>
-            <!-- Ergonomic ribbed PM40 metal handle -->
-            <rect x="116" y="13" width="60" height="18" rx="7" fill="url(#p40Handle)" stroke="#94a3b8" stroke-width="1"/>
-            <line x1="126" y1="16" x2="126" y2="28" stroke="#94a3b855" stroke-width="1.5"/>
-            <line x1="131" y1="16" x2="131" y2="28" stroke="#94a3b855" stroke-width="1.5"/>
-            <line x1="136" y1="16" x2="136" y2="28" stroke="#94a3b855" stroke-width="1.5"/>
-            <text x="155" y="25" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700" letter-spacing="0.8">PM40</text>
-          </svg>
-        </div>
-        <div class="p40-meta">
-          <b id="p40-dock-title">Pick up P40 Knife</b>
-          <span id="p40-dock-sub">Macro-trimming blade</span>
-        </div>
-      </button>
 
       <!-- PRE-BEGIN ORIENTATION CTA ON THE MAIN BOARD -->
       <div id="btn-begin-wrap">

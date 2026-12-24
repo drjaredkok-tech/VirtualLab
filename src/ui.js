@@ -75,7 +75,17 @@
     phase: 'ink', // 'ink' | 'slice' (02 Slice & Block unified)
     preBegin: true, // Hide side panels until user picks Specimen Setup / Landmarks & clicks BEGIN
     onboardingChoice: null, // 'tutorial' | 'education' | 'explore'
-    knifeHeld: false, // PM40 pathology knife picked up from magnetic rest
+    knifeHeld: false, // Physical 3D PM40 knife picked up from bench cradle
+    knifeRoll: 0, // Animated 3D knife roll angle (0 = Axial, pi/2 = Sagittal)
+    knifeStrokeProg: 0, // 0..1 physical slicing stroke animation through specimen
+    knifeStroking: false,
+    knifeLateralMm: 0, // Subtle hand-follow lateral offset while dragging 3D knife
+    knifeHoverId: 0, // 250 = 3D knife resting, 251 = 3D cradle, 241..245 = 3D ink bottles
+    lastKnife3D: null,
+    lastBottles3D: null,
+    sliceMin: -22,
+    sliceMax: 20,
+    specimenDrop: { dropY: 165, scale: [1, 1, 1] }, // Parked above frame until dither dissolves -> drops with spring jiggle!
     blockPlacing: false, // Big "+ Add Block" cassette placement active inside Slice View
     blockPosLocked: false, // True once user clicks slice to lock cassette position before Confirm
     siteKey: 'Pancreatic head',
@@ -235,23 +245,78 @@
     activeStreams.set(el, timer);
   }
 
-  // First-load 8x8 Bayer Ordered-Dither Dissolve of the main specimen board
-  function playBoardDitherReveal(onComplete) {
-    const dCanvas = $('#board-dither-canvas');
-    if (!dCanvas) { if (onComplete) onComplete(); return; }
+  // Springy Specimen Drop + Biological Jiggle ("plop!") from above the cutting board
+  let plopRaf = 0;
+  function triggerSpecimenPlop(onSettled) {
+    if (plopRaf) cancelAnimationFrame(plopRaf);
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) { if (onComplete) onComplete(); return; }
+    if (reduced) {
+      state.specimenDrop = { dropY: 0, scale: [1, 1, 1] };
+      scheduleRender();
+      if (onSettled) onSettled();
+      return;
+    }
+    const dropDur = 270;
+    const jiggleDur = 520;
+    const totalDur = dropDur + jiggleDur;
+    const t0 = performance.now();
+    state.specimenDrop = { dropY: 150, scale: [0.94, 1.09, 0.94] };
+    scheduleRender();
+    const tick = now => {
+      const el = now - t0;
+      if (el < dropDur) {
+        const u = el / dropDur;
+        const easeIn = u * u * u;
+        state.specimenDrop = {
+          dropY: 150 * (1 - easeIn),
+          scale: [0.94 + 0.04 * u, 1.09 - 0.06 * u, 0.94 + 0.04 * u],
+        };
+      } else if (el < totalDur) {
+        const v = (el - dropDur) / jiggleDur;
+        // Damped biological squash-and-bounce jiggle on impact!
+        const damp = Math.exp(-v * 5.2);
+        const osc = Math.sin(v * Math.PI * 3.2);
+        const squashY = 1 - 0.19 * damp * osc;
+        const squashXZ = 1 + 0.13 * damp * osc;
+        const hopY = Math.max(0, -osc) * 5.5 * damp;
+        state.specimenDrop = {
+          dropY: hopY,
+          scale: [squashXZ, squashY, squashXZ],
+        };
+      } else {
+        state.specimenDrop = { dropY: 0, scale: [1, 1, 1] };
+        plopRaf = 0;
+        scheduleRender();
+        if (onSettled) onSettled();
+        return;
+      }
+      scheduleRender();
+      plopRaf = requestAnimationFrame(tick);
+    };
+    plopRaf = requestAnimationFrame(tick);
+  }
+
+  // First-load 8x8 Bayer Ordered-Dither Dissolve (masks loading cleanly -> reveals empty board -> specimen plops down!)
+  function playBoardDitherReveal(onRevealSpecimen, onComplete) {
+    const dCanvas = $('#board-dither-canvas');
+    if (!dCanvas) { if (onRevealSpecimen) onRevealSpecimen(); if (onComplete) onComplete(); return; }
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      dCanvas.classList.remove('active');
+      if (onRevealSpecimen) onRevealSpecimen();
+      if (onComplete) onComplete();
+      return;
+    }
 
     const rect = stage.getBoundingClientRect();
-    const cell = 3; // crisp 3px pixel cells
+    const cell = 3;
     const bw = Math.max(48, Math.ceil(rect.width / cell));
     const bh = Math.max(36, Math.ceil(rect.height / cell));
     dCanvas.width = bw;
     dCanvas.height = bh;
     const ctx = dCanvas.getContext('2d');
-    if (!ctx) { if (onComplete) onComplete(); return; }
+    if (!ctx) { dCanvas.classList.remove('active'); if (onRevealSpecimen) onRevealSpecimen(); if (onComplete) onComplete(); return; }
 
-    // Classic 8x8 Bayer matrix (normalized 0..63/64)
     const B8 = [
        0, 32,  8, 40,  2, 34, 10, 42,
       48, 16, 56, 24, 50, 18, 58, 26,
@@ -264,16 +329,15 @@
     ];
     const img = ctx.createImageData(bw, bh);
     const data = img.data;
-    dCanvas.classList.add('active');
+    dCanvas.classList.add('active', 'dissolving');
 
-    const dur = 1050;
+    const dur = 1000;
     const t0 = performance.now();
-    let cbFired = false;
+    let specFired = false;
 
     function tick(now) {
       const p = Math.min(1, (now - t0) / dur);
-      const ease = 1 - Math.pow(1 - p, 2.2);
-      // Sweep dissolve threshold from 0 (solid dither field) -> 1.18 (100% clear live 3D board!)
+      const ease = 1 - Math.pow(1 - p, 2.1);
       const thresh = ease * 1.18;
 
       for (let y = 0; y < bh; y++) {
@@ -282,37 +346,33 @@
         for (let x = 0; x < bw; x++) {
           const idx = (y * bw + x) << 2;
           const bayer = B8[yOff + (x & 7)] / 64;
-          // Radial centre-out bias so specimen reveals from the centre outward through Bayer pixels!
           const nx = (x / bw) - 0.5;
           const rad = Math.hypot(nx, ny) * 0.42;
           const v = bayer * 0.78 + rad;
 
           if (v < thresh - 0.14) {
-            // Fully revealed live 3D board pixel
             data[idx + 3] = 0;
           } else if (v < thresh - 0.04) {
-            // Crisp #eaff94 highlight leading edge
-            data[idx] = 234; data[idx + 1] = 255; data[idx + 2] = 148; data[idx + 3] = 225;
+            data[idx] = 234; data[idx + 1] = 255; data[idx + 2] = 148; data[idx + 3] = 230;
           } else if (v < thresh + 0.06) {
-            // Clinical #94ffaf mint dither band
-            data[idx] = 148; data[idx + 1] = 255; data[idx + 2] = 175; data[idx + 3] = 215;
+            data[idx] = 148; data[idx + 1] = 255; data[idx + 2] = 175; data[idx + 3] = 225;
           } else {
-            // Deep #000c38 dither backdrop
-            data[idx] = 0; data[idx + 1] = 12; data[idx + 2] = 56; data[idx + 3] = 235;
+            data[idx] = 0; data[idx + 1] = 12; data[idx + 2] = 56; data[idx + 3] = 255;
           }
         }
       }
       ctx.putImageData(img, 0, 0);
 
-      if (p >= 0.78 && !cbFired) {
-        cbFired = true;
-        if (onComplete) onComplete();
+      if (p >= 0.55 && !specFired) {
+        specFired = true;
+        if (onRevealSpecimen) onRevealSpecimen();
       }
       if (p < 1) {
         requestAnimationFrame(tick);
       } else {
-        dCanvas.classList.remove('active');
-        setTimeout(() => { ctx.clearRect(0, 0, bw, bh); }, 260);
+        dCanvas.classList.remove('active', 'dissolving');
+        ctx.clearRect(0, 0, bw, bh);
+        if (onComplete) onComplete();
       }
     }
     requestAnimationFrame(tick);
@@ -946,7 +1006,7 @@
   }
 
   function updatePins(partsOffset) {
-    const show = isPinsAllowed();
+    const show = isPinsAllowed() && Math.abs(state.specimenDrop.dropY) < 8;
     const pinsEl = $('#pins'), svgEl = $('#pin-leaders');
     pinsEl.hidden = !show;
     svgEl.style.display = show ? 'block' : 'none';
@@ -1214,6 +1274,14 @@
       : null;
     state.lastBoardPieces = livePieces;
 
+    // Physical 3D PM40 Knife + Magnetic Bench Cradle (02 Slice & Block)
+    const knife3D = buildKnife3DState(inReconPiP, parallelSlice, threatenedKeys.size > 0);
+    state.lastKnife3D = knife3D;
+
+    // Physical 3D Tissue-Dye Ink Bottles on the cutting board (01 Ink)
+    const bottles3D = buildBottles3DState(inReconPiP);
+    state.lastBottles3D = bottles3D;
+
     renderer.drawScene({
       W: state.W, H: state.H,
       yaw: state.yaw, pitch: state.pitch,
@@ -1229,12 +1297,15 @@
       parallelPieces: inReconPiP ? null : state.parallelPieces,
       splitGapMm: state.splitGapMm,
       isolatePiece: null,
-      removedSlabs: [], // Handled cleanly with 0 orphan caps via boardSegs!
+      removedSlabs: [],
       flyingSlab: null,
       boardPieces: livePieces,
       highlightSlabRange,
       reconstructedMode: inReconPiP,
       knifePreview,
+      knife3D,
+      bottles3D,
+      specimenTransform: state.specimenDrop,
       shaveRings,
       flyingWafer: inReconPiP ? null : state.flyingWafer,
       committedSliceRings: null,
@@ -1247,6 +1318,8 @@
     state.specimenBBoxCss = computeSpecimenScreenBBox(partsOffset, livePieces);
     updateCutPlanePopup();
     updateShaveTargets(partsOffset, threatenedKeys);
+    updateKnife3DTag(knife3D);
+    updateBottleTags(bottles3D);
     // Show big bold "← Return to 3D View" button whenever in Face A or Face B view on the board!
     const showReturn3D = Boolean(state.faceViewMode && !parallelSlice && !inReconPiP && state.phase === 'slice');
     $('#btn-return-3d').classList.toggle('hidden', !showReturn3D);
@@ -1287,27 +1360,370 @@
     else animateCameraTo(ty, tp, 460, 1.0);
   }
 
-  // Sync left-panel knife slider into Thin-Slice mode while inside Slice View (Parallel Slice Stage)!
+  // ============================================================
+  // Physical 3D PM40 Knife + 3D Tissue-Dye Ink Bottles + Tumour-Proximity G091 Rules
+  // ============================================================
+  function makeRotMatXYZ(rx, ry, rz) {
+    const cx = Math.cos(rx), sx = Math.sin(rx);
+    const cy = Math.cos(ry), sy = Math.sin(ry);
+    const cz = Math.cos(rz), sz = Math.sin(rz);
+    return new Float32Array([
+      cy * cz, cy * sz, -sy,
+      sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy,
+      cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy,
+    ]);
+  }
+
+  function buildKnife3DState(inReconPiP, parallelSlice, warn) {
+    const visible = !state.preBegin && !inReconPiP && state.phase === 'slice' && state.gap === 0;
+    if (!visible) return null;
+
+    const bounds = getKnifeBounds();
+    const isPar = Boolean(parallelSlice);
+    const restPos = isPar
+      ? [state.centre[0] + 54, state.centre[1] + (parallelSlice.axis === 'axial' ? 0 : -24), state.centre[2] + (parallelSlice.axis === 'axial' ? 32 : 16)]
+      : [state.centre[0] + 74, state.centre[1] - 26, state.centre[2] + 18];
+    const restRot = isPar && parallelSlice.axis === 'axial'
+      ? makeRotMatXYZ(-1.32, 0.0, -0.30)
+      : makeRotMatXYZ(0.24, -0.32, -0.10);
+    const restScale = isPar ? 0.34 : 0.37;
+
+    if (!state.knifeHeld) {
+      const hoverLift = state.knifeHoverId === 250 ? 2.8 : 0;
+      const pos = [restPos[0], restPos[1] + hoverLift, restPos[2]];
+      return {
+        visible: true, held: false, showCradle: true,
+        restPos, restRot, restScale,
+        pos, rot: restRot, scale: restScale,
+        hoverKnife: state.knifeHoverId === 250,
+        hoverCradle: false, warn: false, stroking: false,
+      };
+    }
+
+    const ax = isPar ? parallelSlice.axis : state.sliceAxis;
+    const coord = isPar ? (state.parThinPos !== null ? state.parThinPos : parallelSlice.cutVal) : state.slicePos;
+    let hostShift = [0, 0, 0];
+    if (isPar) {
+      hostShift = ax === 'axial'
+        ? [0, state.centre[1] - parallelSlice.cutVal, 0]
+        : [state.centre[0] - parallelSlice.cutVal, 0, 0];
+    } else {
+      const hostSeg = state.boardSegs.find(s => s.axis === ax && coord > s.lo && coord < s.hi);
+      if (hostSeg) hostShift = hostSeg.shift;
+    }
+
+    const sp = state.knifeStrokeProg || 0;
+    const zStart = bounds.zMax + 15;
+    const zEnd = bounds.zMin - 8;
+    const zCur = zStart + (zEnd - zStart) * sp;
+    const roll = isPar ? (ax === 'axial' ? 0 : pi / 2) : state.knifeRoll;
+    const rot = makeRotMatXYZ(0, -0.14, roll);
+    const lat = Math.max(-20, Math.min(20, state.knifeLateralMm || 0));
+
+    let pos;
+    if (ax === 'axial') {
+      pos = [state.centre[0] + hostShift[0] + 10 + lat * 0.45, coord + hostShift[1], zCur + hostShift[2]];
+    } else {
+      pos = [coord + hostShift[0], state.centre[1] + hostShift[1] + lat * 0.45, zCur + hostShift[2]];
+    }
+
+    return {
+      visible: true, held: true, showCradle: true,
+      restPos, restRot, restScale,
+      pos, rot, scale: isPar ? 0.48 : 0.56,
+      hoverKnife: false,
+      hoverCradle: state.knifeHoverId === 251,
+      warn: Boolean(warn),
+      stroking: state.knifeStroking,
+    };
+  }
+
+  function updateKnife3DTag(knife3D) {
+    const tag = $('#knife-3d-tag');
+    if (!tag) return;
+    if (!knife3D || !knife3D.visible || state.trayFocusMode) {
+      tag.classList.add('hidden');
+      return;
+    }
+    const rect = stage.getBoundingClientRect();
+    const toCssX = state.W ? (rect.width || 800) / state.W : 1;
+    const toCssY = state.H ? (rect.height || 600) / state.H : 1;
+    const [sx, sy] = projectPoint(knife3D.restPos[0] + 8, knife3D.restPos[1] - 9, knife3D.restPos[2]);
+    const px = Math.max(92, Math.min((rect.width || 800) - 96, sx * toCssX));
+    const py = Math.max(70, Math.min((rect.height || 600) - 56, sy * toCssY));
+    tag.style.left = Math.round(px) + 'px';
+    tag.style.top = Math.round(py) + 'px';
+    tag.classList.toggle('setdown', knife3D.held);
+    tag.textContent = knife3D.held ? 'Set PM40 knife down' : 'PM40 Knife · Click to pick up';
+    tag.classList.remove('hidden');
+  }
+
+  function buildBottles3DState(inReconPiP) {
+    const { head } = getProcedureFlags();
+    const visible = !state.preBegin && !inReconPiP && state.phase === 'ink' && head;
+    if (!visible) return null;
+    const scale = 0.66;
+    const trayPos = [state.centre[0] + 14, state.centre[1] - 50, state.centre[2] + 24];
+    const spacing = 22.5 * scale;
+    const shortTag = { 1: 'Post', 2: 'SMV', 3: 'SMA', 4: 'Neck', 5: 'Ant' };
+    const items = SURFACE_REGIONS.map((r, i) => {
+      const xOff = (i - 2) * spacing;
+      const rawRgb = hexToRgb01(state.sopColors[r.id].hex);
+      const rgb = [Math.max(0.14, rawRgb[0]), Math.max(0.16, rawRgb[1]), Math.max(0.20, rawRgb[2])];
+      return {
+        regionId: r.id,
+        short: shortTag[r.id] || r.short,
+        hex: state.sopColors[r.id].hex,
+        rgb,
+        pos: [trayPos[0] + xOff, trayPos[1], trayPos[2]],
+        active: state.activeBrushRegion === r.id,
+        hovered: state.knifeHoverId === (240 + r.id),
+        done: Boolean(state.inkHexMap[r.id] && state.inkHexMap[r.id].toLowerCase() === state.sopColors[r.id].hex.toLowerCase()),
+      };
+    });
+    return { visible: true, trayPos, scale, items };
+  }
+
+  function updateBottleTags(bottles3D) {
+    const wrap = $('#bottle-tags');
+    if (!wrap) return;
+    if (!bottles3D || !bottles3D.visible || state.trayFocusMode) {
+      if (wrap.childElementCount) wrap.replaceChildren();
+      return;
+    }
+    const rect = stage.getBoundingClientRect();
+    const cssW = rect.width || 800, cssH = rect.height || 600;
+    const toCssX = state.W ? cssW / state.W : 1, toCssY = state.H ? cssH / state.H : 1;
+    const existing = new Map(Array.from(wrap.children).map(el => [Number(el.dataset.rid), el]));
+    bottles3D.items.forEach(b => {
+      let btn = existing.get(b.regionId);
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btag';
+        btn.dataset.rid = String(b.regionId);
+        btn.onclick = () => {
+          state.activeBrushRegion = b.regionId;
+          state.highlightRegion = b.regionId;
+          syncInkUI();
+          scheduleRender();
+        };
+        btn.onmouseenter = () => { state.knifeHoverId = 240 + b.regionId; state.highlightRegion = b.regionId; scheduleRender(); };
+        btn.onmouseleave = () => { state.knifeHoverId = 0; state.highlightRegion = 0; scheduleRender(); };
+        wrap.append(btn);
+      }
+      const [sx, sy] = projectPoint(b.pos[0], b.pos[1] - 4.5, b.pos[2]);
+      const px = Math.max(36, Math.min(cssW - 36, sx * toCssX));
+      const py = Math.max(66, Math.min(cssH - 54, sy * toCssY));
+      btn.style.left = Math.round(px) + 'px';
+      btn.style.top = Math.round(py) + 'px';
+      btn.classList.toggle('active', b.active);
+      btn.innerHTML = `<span class="btag-dot" style="background:${b.hex}"></span><span>${b.short}</span>${b.done ? '<span class="btag-done">✓</span>' : ''}`;
+    });
+  }
+
+  // True 3D Tumour-to-Structure Reach Check for RCPath G091 (F7-F10 apply ONLY where tumour approaches/involves structure!)
+  const reachCache = new Map();
+  function getTumourStructureReach() {
+    const key = `${state.mode}|${state.siteKey}|${state.tumourSizeMm}`;
+    if (reachCache.has(key)) return reachCache.get(key);
+    const { head, classic, body } = getProcedureFlags();
+    const les = meshes.Lesion;
+    const sp = SITES[state.siteKey] || [-17, 4, 2];
+    const sc = getLesionScale();
+    if (!les) return { duod: head, amp: head, cbd: head, mpd: true };
+
+    const lesPts = [];
+    const lStep = Math.max(3, Math.floor(les.pos.length / 3 / 90) * 3);
+    for (let i = 0; i < les.pos.length; i += lStep) {
+      lesPts.push([les.pos[i] * sc + sp[0], les.pos[i + 1] * sc + sp[1], les.pos[i + 2] * sc + sp[2]]);
+    }
+    const minDistToPoint = (pt) => {
+      let best = Infinity;
+      for (const lp of lesPts) {
+        const d = Math.hypot(lp[0] - pt[0], lp[1] - pt[1], lp[2] - pt[2]);
+        if (d < best) best = d;
+      }
+      return best;
+    };
+    const minDistToMesh = (meshKey) => {
+      const m = meshes[meshKey];
+      if (!m) return Infinity;
+      let best = Infinity;
+      const mStep = Math.max(3, Math.floor(m.pos.length / 3 / 180) * 3);
+      for (let j = 0; j < m.pos.length; j += mStep) {
+        const mx = m.pos[j], my = m.pos[j + 1], mz = m.pos[j + 2];
+        for (const lp of lesPts) {
+          const d = Math.hypot(lp[0] - mx, lp[1] - my, lp[2] - mz);
+          if (d < best) best = d;
+        }
+      }
+      return best;
+    };
+
+    const THRESH_MM = 5.5; // Surface-to-surface <= 5.5 mm = tumour abuts/approaches structure closely (interface block required under G091)
+    const bowelKey = classic ? 'Classical' : 'PPPD';
+    const dDuod = head ? minDistToMesh(bowelKey) : Infinity;
+    const dAmp = head ? minDistToPoint([-35, -6, -2]) : Infinity;
+    const dCbd = head ? minDistToMesh('CBD') : Infinity;
+    const dMpdHead = head ? minDistToMesh('Duct') : Infinity;
+    const dMpdBody = body ? minDistToMesh('TailDuct') : Infinity;
+
+    const res = {
+      duod: head && dDuod <= THRESH_MM,
+      amp: head && dAmp <= THRESH_MM,
+      cbd: head && dCbd <= THRESH_MM,
+      mpd: Math.min(dMpdHead, dMpdBody) <= THRESH_MM,
+      dists: { duod: Math.round(dDuod), amp: Math.round(dAmp), cbd: Math.round(dCbd), mpd: Math.round(Math.min(dMpdHead, dMpdBody)) },
+    };
+    reachCache.set(key, res);
+    return res;
+  }
+
+  function updateKnifeFromPointer(cssX, cssY) {
+    const rect = canvas.getBoundingClientRect();
+    const px = cssX * (state.W / rect.width), py = cssY * (state.H / rect.height);
+    const sc = state.baseScale * state.zoom;
+    const vx = (px - state.W * 0.5 - state.pan[0]) / sc;
+    const vy = (state.H * 0.5 - py - state.pan[1]) / sc;
+    const A = Math.cos(state.yaw), B = Math.sin(state.yaw), C = Math.cos(state.pitch), D = Math.sin(state.pitch);
+
+    const parSl = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
+    if (parSl) {
+      const thick = parSl.hi - parSl.lo;
+      if (thick < 2.0) return;
+      const loLim = Math.round((parSl.lo + 0.5) * 2) / 2;
+      const hiLim = Math.round((parSl.hi - 0.5) * 2) / 2;
+      const frac = Math.max(0, Math.min(1, 1 - (cssY - rect.height * 0.22) / (rect.height * 0.56)));
+      const nextVal = Math.round((loLim + frac * (hiLim - loLim)) * 2) / 2;
+      state.knifeLateralMm = vx * 0.6;
+      if (nextVal !== state.parThinPos) {
+        state.parThinPos = nextVal;
+        const topMm = Math.max(0, parSl.hi - nextVal).toFixed(1);
+        const botMm = Math.max(0, nextVal - parSl.lo).toFixed(1);
+        $('#slice-pos-out').value = `${topMm} + ${botMm} mm`;
+      }
+      scheduleRender();
+      return;
+    }
+
+    const dx = A * vx + B * D * vy;
+    const dy = C * vy;
+    let nextPos;
+    if (state.sliceAxis === 'axial') {
+      const worldY = Math.abs(C) > 0.22 ? (state.centre[1] + dy) : (state.centre[1] + vy);
+      let localY = worldY;
+      for (const seg of state.boardSegs) {
+        if (seg.axis === 'axial') {
+          const cand = worldY - seg.shift[1];
+          if (cand >= seg.lo && cand <= seg.hi) { localY = cand; break; }
+        }
+      }
+      nextPos = Math.round(Math.max(state.sliceMin, Math.min(state.sliceMax, localY)) * 2) / 2;
+      state.knifeLateralMm = dx;
+    } else {
+      const worldX = Math.abs(A) > 0.22 ? (state.centre[0] + dx) : (state.centre[0] + vx);
+      let localX = worldX;
+      for (const seg of state.boardSegs) {
+        if (seg.axis === 'sagittal') {
+          const cand = worldX - seg.shift[0];
+          if (cand >= seg.lo && cand <= seg.hi) { localX = cand; break; }
+        }
+      }
+      nextPos = Math.round(Math.max(state.sliceMin, Math.min(state.sliceMax, localX)) * 2) / 2;
+      state.knifeLateralMm = dy;
+    }
+
+    if (nextPos !== state.slicePos) {
+      state.slicePos = nextPos;
+      $('#slice-pos-out').value = `${state.sliceAxis === 'axial' ? 'Y' : 'X'} = ${state.slicePos >= 0 ? '+' : ''}${state.slicePos.toFixed(1)} mm`;
+      updateKnifeContour();
+    }
+    scheduleRender();
+  }
+
+  let strokeRaf = 0;
+  function playKnifeStrokeAndCommit(commitFn) {
+    if (state.knifeStroking) return;
+    if (strokeRaf) cancelAnimationFrame(strokeRaf);
+    state.knifeStroking = true;
+    const dur = 250;
+    const t0 = performance.now();
+    let committed = false;
+    const tick = now => {
+      const t = Math.min(1, (now - t0) / dur);
+      if (t < 0.55) {
+        const u = t / 0.55;
+        state.knifeStrokeProg = 1 - Math.pow(1 - u, 2.2);
+      } else {
+        if (!committed) { committed = true; if (commitFn) commitFn(); }
+        const u = (t - 0.55) / 0.45;
+        state.knifeStrokeProg = 1 - u * u;
+      }
+      scheduleRender();
+      if (t < 1) {
+        strokeRaf = requestAnimationFrame(tick);
+      } else {
+        strokeRaf = 0;
+        state.knifeStrokeProg = 0;
+        state.knifeStroking = false;
+        if (!committed && commitFn) commitFn();
+        scheduleRender();
+      }
+    };
+    strokeRaf = requestAnimationFrame(tick);
+  }
+
+  function triggerKnifeCutWithStroke() {
+    if (!state.knifeHeld || state.knifeStroking || state.stowingInFlight) return;
+    if (state.parallelSliceId && state.phase === 'slice') {
+      const parSl = state.slices.find(s => s.id === state.parallelSliceId);
+      if (!parSl || (parSl.hi - parSl.lo) < 2.0 || state.thinAnimInFlight) return;
+      playKnifeStrokeAndCommit(() => cutParallelSliceThinner());
+      return;
+    }
+    if (state.heldSliceId) return;
+
+    const executeBoardCut = () => {
+      const doStrokeCut = () => playKnifeStrokeAndCommit(() => commitSingleKnifeCut(undefined, undefined, true, false));
+      if (state.boardSlicesActive) animateBoardReconstruction(false, doStrokeCut);
+      else doStrokeCut();
+    };
+
+    const threatened = getThreatenedEnFaceSpecs(state.sliceAxis, state.slicePos);
+    if (threatened.length) {
+      state.pendingEnFaceCut = { threatened, executeBoardCut };
+      const assessBlind = state.sessionMode === 'assessment' && !state.reviewRevealed;
+      const names = assessBlind
+        ? 'an un-shaved surgical transection margin'
+        : threatened.map(t => `<b>${t.label}</b>`).join(' &amp; ');
+      const axL = state.sliceAxis === 'axial' ? 'axial' : 'sagittal';
+      $('#efw-title').textContent = assessBlind
+        ? 'Cut crosses an un-shaved en-face margin'
+        : `Wrong plane — ${threatened[0].short} not shaved yet`;
+      $('#efw-msg').innerHTML = `Your ${axL} cut plane crosses ${names} in the wrong plane. <b>RCPath G091</b> recommends shaving surgical transection ends <b>en face</b> before serial bread-slicing so a complete en-face margin section is preserved.`;
+      $('#btn-efw-shave').textContent = assessBlind ? '✂ Shave en-face end first' : `✂ Shave ${threatened[0].short} en face first`;
+      $('#enface-warn-modal').classList.remove('hidden');
+      smoothReveal($('#enface-warn-modal .warn-modal-box'));
+      return;
+    }
+    executeBoardCut();
+  }
+
+  // Sync thin-slice knife coordinate while inside Slice View (Parallel Slice Stage)!
   function syncParallelThinKnife(sl) {
     if (!sl || state.phase !== 'slice') return;
     const thick = sl.hi - sl.lo;
-    const slider = $('#slice-pos');
-    $('#slice-pos-label').textContent = 'Thin slice cut';
     if (thick < 2.0) {
       state.parThinPos = null;
-      slider.disabled = true;
       $('#slice-pos-out').value = `${thick.toFixed(1)} mm (min)`;
       return;
     }
-    slider.disabled = false;
     const loLim = Math.round((sl.lo + 0.5) * 2) / 2;
     const hiLim = Math.round((sl.hi - 0.5) * 2) / 2;
-    slider.min = String(loLim);
-    slider.max = String(hiLim);
     const mid = Math.round(((sl.lo + sl.hi) * 0.5) * 2) / 2;
     const val = (state.parThinPos !== null && state.parThinPos >= loLim && state.parThinPos <= hiLim) ? state.parThinPos : mid;
     state.parThinPos = val;
-    slider.value = String(val);
     const topMm = Math.max(0, sl.hi - val).toFixed(1);
     const botMm = Math.max(0, val - sl.lo).toFixed(1);
     $('#slice-pos-out').value = `${topMm} + ${botMm} mm`;
@@ -1365,8 +1781,6 @@
     state.blockPlacing = false;
     state.blockPosLocked = false;
     stage.classList.remove('parallel-mode', 'mode-block');
-    $('#slice-pos').disabled = false;
-    $('#slice-pos-label').textContent = 'Cut plane position';
     updateSliceRange();
     if (!wasHeld && state.phase === 'slice') {
       state.activeSliceId = null;
@@ -1396,8 +1810,26 @@
       }
     }
     stage.classList.toggle('mode-knife', state.knifeHeld);
+    if (!state.knifeHeld && $('#hover-cursor-tip')) $('#hover-cursor-tip').style.display = 'none';
     syncAllUI();
     scheduleRender();
+  }
+
+  let rollAnimRaf = 0;
+  function animateKnifeRollTo(targetRoll) {
+    if (rollAnimRaf) cancelAnimationFrame(rollAnimRaf);
+    const r0 = state.knifeRoll;
+    if (Math.abs(targetRoll - r0) < 0.005) { state.knifeRoll = targetRoll; scheduleRender(); return; }
+    const t0 = performance.now(), dur = 220;
+    const tick = now => {
+      const u = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - u, 3);
+      state.knifeRoll = r0 + (targetRoll - r0) * e;
+      scheduleRender();
+      if (u < 1) rollAnimRaf = requestAnimationFrame(tick);
+      else rollAnimRaf = 0;
+    };
+    rollAnimRaf = requestAnimationFrame(tick);
   }
 
   function flipKnifePlane(nextAxis) {
@@ -1406,7 +1838,7 @@
     if (target === state.sliceAxis) return;
     if (state.boardSlicesActive) { state.boardSlicesActive = false; state.boardPieces = null; }
     state.sliceAxis = target;
-    $('#slice-axis').value = target;
+    animateKnifeRollTo(target === 'axial' ? 0 : pi / 2);
     updateSliceRange();
     updateKnifeContour();
     const hud = $('#knife-hud');
@@ -1770,9 +2202,7 @@
     state.slices = []; state.nextSliceNum = 1; state.activeSliceId = null; state.isolatePiece = null;
     state.heldSliceId = null; state.parallelSliceId = null; state.flyingSlab = null;
     state.boardSlicesActive = false; state.boardPieces = null; state.stowingInFlight = false;
-    stage.classList.remove('parallel-mode', 'piece-hover', 'mode-knife', 'mode-block');
-    $('#slice-pos').disabled = false;
-    $('#slice-pos-label').textContent = 'Cut plane position';
+    stage.classList.remove('parallel-mode', 'piece-hover', 'mode-knife', 'mode-block', 'knife-hover-ui');
     $('#btn-return-3d').classList.add('hidden');
     $('#thick-slice-modal').classList.add('hidden');
     $('#enface-warn-modal').classList.add('hidden');
@@ -1780,8 +2210,8 @@
     $('#pop-leader').innerHTML = '';
     renderer.clearSliceTextures();
     state.sliceAxis = head ? 'axial' : 'sagittal';
+    state.knifeRoll = head ? 0 : pi / 2;
     state.slicePos = head ? 10.0 : 55.0;
-    $('#slice-axis').value = state.sliceAxis;
     state.blocks = []; state.groupCounters = {}; state.selectedBlockId = null;
     state.blockSource = 'enface';
 
@@ -1795,15 +2225,15 @@
 
   function updateSliceRange() {
     const { head, body } = getProcedureFlags();
-    const sl = $('#slice-pos');
     if (state.sliceAxis === 'axial') {
-      sl.min = head ? '-22' : '-6'; sl.max = head ? '20' : '28';
-      if (state.slicePos < +sl.min || state.slicePos > +sl.max) state.slicePos = head ? 6.0 : 12.0;
+      state.sliceMin = head ? -22 : -6;
+      state.sliceMax = head ? 20 : 28;
+      if (state.slicePos < state.sliceMin || state.slicePos > state.sliceMax) state.slicePos = head ? 6.0 : 12.0;
     } else {
-      sl.min = head ? '-32' : '20'; sl.max = body ? '115' : '10';
-      if (state.slicePos < +sl.min || state.slicePos > +sl.max) state.slicePos = body ? 55.0 : -15.0;
+      state.sliceMin = head ? -32 : 20;
+      state.sliceMax = body ? 115 : 10;
+      if (state.slicePos < state.sliceMin || state.slicePos > state.sliceMax) state.slicePos = body ? 55.0 : -15.0;
     }
-    sl.value = String(state.slicePos);
     $('#slice-pos-out').value = `${state.sliceAxis === 'axial' ? 'Y' : 'X'} = ${state.slicePos >= 0 ? '+' : ''}${state.slicePos.toFixed(1)} mm`;
   }
 
@@ -2032,12 +2462,11 @@
   }
 
   function advanceKnifeAfterCut(fromCoord, directionDown = true) {
-    const minP = +$('#slice-pos').min, maxP = +$('#slice-pos').max;
+    const minP = state.sliceMin, maxP = state.sliceMax;
     let nextP = directionDown ? fromCoord - 5.0 : fromCoord + 5.0;
     if (nextP < minP) nextP = Math.min(maxP, fromCoord + 5.0);
     if (nextP > maxP) nextP = Math.max(minP, fromCoord - 5.0);
     state.slicePos = Math.round(nextP * 2) / 2;
-    $('#slice-pos').value = String(state.slicePos);
     $('#slice-pos-out').value = `${state.sliceAxis === 'axial' ? 'Y' : 'X'} = ${state.slicePos >= 0 ? '+' : ''}${state.slicePos.toFixed(1)} mm`;
   }
 
@@ -2285,9 +2714,7 @@
       state.parThinPos = null;
       state.parallelPieces = null;
       state.thinAnimInFlight = false;
-      stage.classList.remove('parallel-mode');
-      $('#slice-pos').disabled = false;
-      $('#slice-pos-label').textContent = 'Cut plane position';
+      stage.classList.remove('parallel-mode', 'mode-block');
       updateSliceRange();
       state.camName = '3D';
       state.yaw = -0.52;
@@ -2714,7 +3141,7 @@
       : [20, 32, 44, 56, 68, 80, 92, 104, 116];
     const axis = head ? 'axial' : 'sagittal';
     state.sliceAxis = axis;
-    $('#slice-axis').value = axis;
+    state.knifeRoll = axis === 'axial' ? 0 : pi / 2;
     let added = 0;
     for (const c of cutPlanes) {
       const res = commitSingleKnifeCut(c, axis, false, true);
@@ -3243,10 +3670,13 @@
       return;
     }
 
-    // Slice & Block phases: Live RCPath G091 Block Sampling Checklist
+    // Slice & Block phase: Live RCPath G091 Block Sampling Checklist
+    // G091 rule: F7-F10 (Tumour + structure) apply ONLY where tumour approaches/involves that structure;
+    // G1-G4 (Background ampulla, CBD, pancreas, MPD) are STILL sampled separately to confirm/exclude primary origin!
     $('#chk-title span').textContent = 'G091 Block Checklist';
     const done = getFulfilledG091Set();
     const tumInfo = getTumourStagingInfo();
+    const reach = getTumourStructureReach();
     const tumBlkCnt = state.blocks.filter(b => b.analysis && b.analysis.hasTumour).length;
     const sections = [
       {
@@ -3272,14 +3702,14 @@
         rows: [
           { key: 'F_rep', code: 'F1–4', label: `Extensive tumour blocks (${tumBlkCnt}/${tumInfo.targetBlocks})` },
           { key: 'F_panc', code: 'F5', label: 'Tumour + adjacent pancreas' },
-          { key: 'F_duod', code: 'F7', label: 'Tumour + duodenal wall', na: !head },
-          { key: 'F_amp', code: 'F8', label: 'Tumour + ampulla', na: !head },
-          { key: 'F_cbd', code: 'F9', label: 'Tumour + CBD', na: !head },
-          { key: 'F_mpd', code: 'F10', label: 'Tumour + main pancreatic duct' },
+          { key: 'F_duod', code: 'F7', label: 'Tumour + duodenal wall', na: !head || !reach.duod, naReason: head && !reach.duod ? 'N/A · distant' : 'N/A' },
+          { key: 'F_amp', code: 'F8', label: 'Tumour + ampulla', na: !head || !reach.amp, naReason: head && !reach.amp ? 'N/A · distant' : 'N/A' },
+          { key: 'F_cbd', code: 'F9', label: 'Tumour + CBD', na: !head || !reach.cbd, naReason: head && !reach.cbd ? 'N/A · distant' : 'N/A' },
+          { key: 'F_mpd', code: 'F10', label: 'Tumour + main pancreatic duct', na: !reach.mpd, naReason: !reach.mpd ? 'N/A · distant' : 'N/A' },
         ],
       },
       {
-        title: '4. Background & Structures',
+        title: '4. Background & Structures (Confirm Origin)',
         rows: [
           { key: 'G_amp', code: 'G1', label: 'Ampulla of Vater', na: !head },
           { key: 'G_cbd', code: 'G2', label: 'Common bile duct', na: !head },
@@ -3296,14 +3726,16 @@
       sec.rows.forEach(r => {
         if (!r.na) { appTotal++; if (done.has(r.key)) appDone++; }
         const ok = !r.na && done.has(r.key);
+        const naTag = r.na ? ` (${r.naReason || 'N/A'})` : '';
         html += `<div class="chk-row${ok ? ' done' : ''}${r.na ? ' na' : ''}" data-chk-key="${r.key}" data-chk-label="${r.label}">
           <span class="chk-box">${r.na ? '—' : (ok ? '☑' : '☐')}</span>
           <span class="chk-code">${r.code}</span>
-          <span>${r.label}${r.na ? ' (N/A)' : ''}</span>
+          <span>${r.label}${naTag}</span>
         </div>`;
       });
       html += '</div>';
     });
+    html += '<p class="help" style="margin-top:6px"><b>RCPath G091:</b> F7–F10 apply only where tumour approaches/involves that structure; G1–G4 are still sampled separately to confirm primary site &amp; precursors.</p>';
     $('#chk-prog').textContent = `${appDone}/${appTotal}`;
     body.innerHTML = html;
   }
@@ -3472,7 +3904,7 @@
       if (pan) pan.classList.toggle('hidden', state.phase !== p);
     });
 
-    // Slice controls + Tactile PM40 Knife dock & Hybrid Plane HUD
+    // Slice controls + Physical 3D PM40 Knife & Hybrid Plane HUD (NO slider!)
     const sepBlocked = state.gap > 0;
     $('#slice-sep-block').classList.toggle('hidden', !sepBlocked);
     $('#slice-controls').classList.toggle('hidden', sepBlocked);
@@ -3480,39 +3912,33 @@
     const parSl = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
     const focusSl = parSl || heldSl;
 
-    const showKnifeDock = !state.preBegin && state.phase === 'slice' && !sepBlocked && !state.trayFocusMode;
-    const dock = $('#p40-knife-dock');
-    dock.classList.toggle('hidden', !showKnifeDock);
-    dock.setAttribute('aria-pressed', String(state.knifeHeld));
-    $('#p40-dock-title').textContent = state.knifeHeld ? 'P40 Knife in Hand' : (parSl ? 'Pick up P40 (Thin cut)' : 'Pick up P40 Knife');
-    $('#p40-dock-sub').textContent = state.knifeHeld ? 'Click or Esc to put down' : 'Macro-trimming blade';
-
+    const showKnifeTools = !state.preBegin && state.phase === 'slice' && !sepBlocked && !state.trayFocusMode;
     $('#knife-rest-note').classList.toggle('hidden', state.knifeHeld);
     $('#knife-active-controls').classList.toggle('hidden', !state.knifeHeld);
 
-    const showKnifeHud = showKnifeDock && state.knifeHeld;
+    const showKnifeHud = showKnifeTools && state.knifeHeld;
     $('#knife-hud').classList.toggle('hidden', !showKnifeHud);
     if (showKnifeHud) {
       $('#kh-plane-seg').classList.toggle('hidden', Boolean(parSl));
       $('#kh-axial').setAttribute('aria-pressed', String(state.sliceAxis === 'axial'));
       $('#kh-sagittal').setAttribute('aria-pressed', String(state.sliceAxis === 'sagittal'));
       $('#kh-hint').innerHTML = parSl
-        ? 'Thin-slice mode · Slide &amp; Cut thinner'
-        : 'Right-click or <b>R</b> to flip';
+        ? 'Move across slice &amp; <b>Click</b> to thin'
+        : 'Move &amp; <b>Click</b> to cut · Right-click or <b>R</b> to flip';
     }
 
-    if (parSl && state.phase === 'slice') {
-      const canThin = (parSl.hi - parSl.lo) >= 2.0 && !state.thinAnimInFlight;
-      $('#btn-commit-slice').disabled = !canThin;
-      $('#btn-commit-slice span').textContent = state.thinAnimInFlight ? 'Separating slice…' : 'Cut slice thinner';
-      $('#btn-auto-bread').disabled = true;
-      $('#slice-axis').disabled = true;
-    } else {
-      $('#slice-axis').disabled = false;
-      $('#btn-commit-slice').disabled = Boolean(heldSl || state.stowingInFlight);
-      $('#btn-commit-slice span').textContent = heldSl ? `Move ${heldSl.id} to tray first` : 'Commit knife cut';
-      $('#btn-auto-bread').disabled = Boolean(heldSl || state.stowingInFlight);
+    if (state.knifeHeld) {
+      $('#klc-plane-lbl').textContent = parSl
+        ? `Thin-Cut · ${parSl.id}`
+        : (state.sliceAxis === 'axial' ? 'Axial · ⊥ Duodenum' : 'Sagittal · Body/Tail');
+      $('#klc-hint').innerHTML = parSl
+        ? 'Move the 3D blade across the slice and <b>click</b> to cut thinner. Press <b>Esc</b> or click the cradle to set down.'
+        : (heldSl
+            ? `Move <b>${heldSl.id}</b> to tray (or keep on board) to unlock your next cut.`
+            : 'Move the 3D blade across the specimen and <b>click</b> to slice. <b>Right-click</b> or <b>R</b> to rotate 90° · Drag to orbit.');
+      $('#btn-flip-plane-rail').classList.toggle('hidden', Boolean(parSl));
     }
+    $('#btn-auto-bread').disabled = Boolean(parSl || heldSl || state.stowingInFlight);
 
     const showSub = Boolean(focusSl && !state.stowingInFlight);
     const wasInspectHidden = $('#slice-inspect-box').classList.contains('hidden');
@@ -3675,8 +4101,10 @@
   }
   $('#btn-begin').onclick = beginCutUpSession;
 
-  // PM40 Knife Dock, Hybrid Plane Switcher HUD, and Keyboard Shortcuts (R to flip plane, Esc to put down)
-  $('#p40-knife-dock').onclick = () => setKnifeHeld(!state.knifeHeld);
+  // Physical 3D PM40 Knife pickup / set-down / plane flip controls & Keyboard Shortcuts
+  $('#btn-pickup-knife-rail').onclick = () => setKnifeHeld(true);
+  $('#knife-3d-tag').onclick = () => setKnifeHeld(!state.knifeHeld);
+  $('#btn-flip-plane-rail').onclick = () => flipKnifePlane();
   $('#btn-putdown-knife').onclick = () => setKnifeHeld(false);
   $('#kh-putdown').onclick = () => setKnifeHeld(false);
   $('#kh-axial').onclick = () => flipKnifePlane('axial');
@@ -3746,6 +4174,10 @@
     state.phase = 'ink';
     setupProcedure(true);
     updateStageBanner();
+    // Whenever you change or reset the specimen, drop it in from above with a soft springy plop!
+    if (nextMode !== undefined || nextSite !== undefined) {
+      triggerSpecimenPlop();
+    }
   }
 
   // Specimen Setup Reset Warning Modal (prevents accidental loss of ink, cuts, slices, or blocks!)
@@ -3861,68 +4293,10 @@
   };
   $('#btn-proceed-slice').onclick = () => setPhase('slice');
 
-  // Slice controls: streamlined cut-plane workflow (Commit -> Cut-Plane Popover: Inspect | Move to tray -> Unlock next cut!)
+  // Slice controls: collapse separation
   $('#btn-collapse-sep').onclick = () => {
     state.gap = 0; $('#gap').value = '0'; $('#gap').setAttribute('aria-valuetext', '0%'); $('#amount').value = '0%';
     updateKnifeContour(); updateStageBanner(); syncAllUI(); scheduleRender();
-  };
-  $('#slice-axis').onchange = () => {
-    if (state.boardSlicesActive) { state.boardSlicesActive = false; state.boardPieces = null; }
-    state.sliceAxis = $('#slice-axis').value;
-    updateSliceRange();
-    updateKnifeContour();
-    syncAllUI();
-    scheduleRender();
-  };
-  $('#slice-pos').oninput = () => {
-    if (state.parallelSliceId && state.phase === 'slice') {
-      const sl = state.slices.find(s => s.id === state.parallelSliceId);
-      if (!sl) return;
-      state.parThinPos = +$('#slice-pos').value;
-      const topMm = Math.max(0, sl.hi - state.parThinPos).toFixed(1);
-      const botMm = Math.max(0, state.parThinPos - sl.lo).toFixed(1);
-      $('#slice-pos-out').value = `${topMm} + ${botMm} mm`;
-      scheduleRender();
-      return;
-    }
-    if (state.boardSlicesActive) { state.boardSlicesActive = false; state.boardPieces = null; syncAllUI(); }
-    state.slicePos = +$('#slice-pos').value;
-    $('#slice-pos-out').value = `${state.sliceAxis === 'axial' ? 'Y' : 'X'} = ${state.slicePos >= 0 ? '+' : ''}${state.slicePos.toFixed(1)} mm`;
-    updateKnifeContour();
-    scheduleRender();
-  };
-  $('#btn-commit-slice').onclick = () => {
-    if (state.parallelSliceId && state.phase === 'slice') {
-      cutParallelSliceThinner();
-      return;
-    }
-    if (state.heldSliceId || state.stowingInFlight) return;
-
-    const executeBoardCut = () => {
-      const doCut = () => commitSingleKnifeCut(undefined, undefined, true, false);
-      if (state.boardSlicesActive) animateBoardReconstruction(false, doCut);
-      else doCut();
-    };
-
-    // Wrong-plane En-Face Collision Check! Warn if this cut crosses an un-shaved surgical transection end!
-    const threatened = getThreatenedEnFaceSpecs(state.sliceAxis, state.slicePos);
-    if (threatened.length) {
-      state.pendingEnFaceCut = { threatened, executeBoardCut };
-      const assessBlind = state.sessionMode === 'assessment' && !state.reviewRevealed;
-      const names = assessBlind
-        ? 'an un-shaved surgical transection margin'
-        : threatened.map(t => `<b>${t.label}</b>`).join(' &amp; ');
-      const axL = state.sliceAxis === 'axial' ? 'axial' : 'sagittal';
-      $('#efw-title').textContent = assessBlind
-        ? 'Cut crosses an un-shaved en-face margin'
-        : `Wrong plane — ${threatened[0].short} not shaved yet`;
-      $('#efw-msg').innerHTML = `Your ${axL} cut plane crosses ${names} in the wrong plane. <b>RCPath G091</b> recommends shaving surgical transection ends <b>en face</b> before serial bread-slicing so a complete en-face margin section is preserved.`;
-      $('#btn-efw-shave').textContent = assessBlind ? '✂ Shave en-face end first' : `✂ Shave ${threatened[0].short} en face first`;
-      $('#enface-warn-modal').classList.remove('hidden');
-      smoothReveal($('#enface-warn-modal .warn-modal-box'));
-      return;
-    }
-    executeBoardCut();
   };
 
   $('#btn-efw-shave').onclick = () => {
@@ -4063,48 +4437,100 @@
   $('#zoom-out').onclick = () => { state.zoom = Math.max(0.5, Math.round((state.zoom - 0.15) * 100) / 100); scheduleRender(); };
   $('#zoom-in').onclick = () => { state.zoom = Math.min(2.5, Math.round((state.zoom + 0.15) * 100) / 100); scheduleRender(); };
 
-  // Pointer orbit, pan, right-click P40 plane flip, SMART HOVER + SHORT-CLICK piece menu, click-to-ink, Slice View cassette placement
+  // Pointer orbit, pan, 3D PM40 knife live drag & click-to-cut, 3D ink bottle picking, SMART HOVER + SHORT-CLICK piece menu, Slice View cassette placement
   let drag = null;
   let lastHoverPickTs = 0;
   const hoverTip = $('#hover-cursor-tip');
   stage.onpointerdown = e => {
-    if (e.target.closest('button, input, select, label') || e.target.closest('#slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets, #p40-knife-dock, #knife-hud, #slice-block-bar, #btn-begin-wrap')) return;
+    if (e.target.closest('button, input, select, label') || e.target.closest('#slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets, #bottle-tags, #knife-3d-tag, #knife-hud, #slice-block-bar, #btn-begin-wrap')) return;
     stage.setPointerCapture(e.pointerId);
     drag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), btn: e.button, yaw0: state.yaw, pitch0: state.pitch, pan0: [...state.pan], isPan: e.shiftKey || e.button === 2, moved: false };
   };
   stage.onpointermove = e => {
     const rect = stage.getBoundingClientRect();
-    // Smart Hover on cut specimen pieces in 02 Slice & Block (changes cursor to pointer + subtle highlight!)
-    if (!drag && !state.preBegin && !state.trayFocusMode && !state.parallelSliceId && !state.boardSlicesActive && !state.stowingInFlight && state.phase === 'slice' && state.boardSegs.length > 1 && state.lastBoardPieces) {
-      const now = performance.now();
-      if (now - lastHoverPickTs > 45) {
-        lastHoverPickTs = now;
-        const cRect = canvas.getBoundingClientRect();
-        const px = (e.clientX - cRect.left) * (state.W / cRect.width);
-        const py = (e.clientY - cRect.top) * (state.H / cRect.height);
-        const pid = renderer.pickPieceAt(px, py, {
-          W: state.W, H: state.H, yaw: state.yaw, pitch: state.pitch,
-          centre: state.centre, zoomScale: state.baseScale * state.zoom, pan: state.pan,
-          drawList: getActiveDrawList(), partsOffset: getPartsOffset(),
-          boardPieces: state.lastBoardPieces,
-        });
-        if (pid !== state.hoveredPickId) {
-          state.hoveredPickId = pid;
-          stage.classList.toggle('piece-hover', pid > 0);
-          scheduleRender();
+    const overUI = Boolean(e.target.closest('button, input, select, label, #slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets, #bottle-tags, #knife-3d-tag, #knife-hud, #slice-block-bar, #btn-begin-wrap, footer.stage-foot, nav.cam-nav'));
+    stage.classList.toggle('knife-hover-ui', state.knifeHeld && overUI);
+
+    // 1. LIVE 3D PM40 KNIFE DRAGGING: move mouse -> 3D knife + cutting plane follow smoothly in real time!
+    if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.knifeStroking && state.phase === 'slice' && state.knifeHeld && state.gap === 0 && !state.heldSliceId) {
+      updateKnifeFromPointer(e.clientX - rect.left, e.clientY - rect.top);
+    }
+
+    // 2. GPU Pick Hover for: 3D PM40 Knife (250), 3D Cradle (251), 3D Ink Bottles (241..245), and Cut Specimen Pieces (1..239)
+    if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.boardSlicesActive && !state.stowingInFlight) {
+      const wantPick = (state.phase === 'slice' && (state.lastKnife3D || (state.boardSegs.length > 1 && state.lastBoardPieces)))
+        || (state.phase === 'ink' && state.lastBottles3D);
+      if (wantPick) {
+        const now = performance.now();
+        if (now - lastHoverPickTs > 45) {
+          lastHoverPickTs = now;
+          const cRect = canvas.getBoundingClientRect();
+          const px = (e.clientX - cRect.left) * (state.W / cRect.width);
+          const py = (e.clientY - cRect.top) * (state.H / cRect.height);
+          const pid = renderer.pickPieceAt(px, py, {
+            W: state.W, H: state.H, yaw: state.yaw, pitch: state.pitch,
+            centre: state.centre, zoomScale: state.baseScale * state.zoom, pan: state.pan,
+            drawList: getActiveDrawList(), partsOffset: getPartsOffset(),
+            boardPieces: (!state.parallelSliceId && state.phase === 'slice' && !state.knifeHeld && state.boardSegs.length > 1) ? state.lastBoardPieces : null,
+            knife3D: state.lastKnife3D,
+            bottles3D: state.lastBottles3D,
+          });
+          const nextKnifeHover = pid >= 240 ? pid : 0;
+          const nextPieceHover = (pid > 0 && pid < 240) ? pid : 0;
+          if (nextKnifeHover !== state.knifeHoverId || nextPieceHover !== state.hoveredPickId) {
+            state.knifeHoverId = nextKnifeHover;
+            state.hoveredPickId = nextPieceHover;
+            if (state.phase === 'ink') {
+              state.highlightRegion = (nextKnifeHover >= 241 && nextKnifeHover <= 245) ? (nextKnifeHover - 240) : 0;
+            }
+            stage.classList.toggle('piece-hover', nextPieceHover > 0 || nextKnifeHover > 0);
+            stage.classList.toggle('knife-hover-ui', state.knifeHeld && (overUI || nextKnifeHover === 251));
+            scheduleRender();
+          }
         }
       }
-    } else if (state.hoveredPickId) {
+    } else if (state.hoveredPickId || state.knifeHoverId) {
       state.hoveredPickId = 0;
+      state.knifeHoverId = 0;
       stage.classList.remove('piece-hover');
       scheduleRender();
     }
 
-    // Live hover inside Slice View (02 Slice & Block):
-    //  a) When "+ Add Block" is armed (`state.blockPlacing`): live Sakura cassette cursor follows pointer until locked!
-    //  b) When browsing Slice View: live anatomical auto-labels in Learn mode!
+    // 3. Context-Aware Floating Hover Tooltip
     const parSliceForHover = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
-    if (!drag && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && state.blockPlacing) {
+    if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && state.phase === 'slice' && state.knifeHeld && state.gap === 0) {
+      if (state.knifeHoverId === 251) {
+        hoverTip.innerHTML = '<b>Click</b> to set PM40 knife down';
+      } else if (parSliceForHover && state.parThinPos !== null) {
+        const topMm = Math.max(0, parSliceForHover.hi - state.parThinPos).toFixed(1);
+        const botMm = Math.max(0, state.parThinPos - parSliceForHover.lo).toFixed(1);
+        hoverTip.innerHTML = `<span style="color:#fbbf24;font-weight:700">PM40</span> · Thin cut <b>${topMm} + ${botMm} mm</b> · <b>Click</b> to slice`;
+      } else if (state.heldSliceId) {
+        hoverTip.innerHTML = `Choose <b>Inspect</b>, <b>Keep</b>, or <b>Move to tray</b> for ${state.heldSliceId}`;
+      } else {
+        const th = getThreatenedEnFaceSpecs(state.sliceAxis, state.slicePos);
+        const coordTxt = `${state.sliceAxis === 'axial' ? 'Y' : 'X'} = ${state.slicePos >= 0 ? '+' : ''}${state.slicePos.toFixed(1)} mm`;
+        hoverTip.innerHTML = th.length
+          ? `<span style="color:#fbbf24;font-weight:700">⚠ Crosses ${th[0].short}</span> · ${coordTxt} · Click to warn or shave ✂`
+          : `<span style="color:#94ffaf;font-weight:700">PM40</span> · <b>${coordTxt}</b> · <b>Click</b> to cut <span style="color:#9ac2c6">(R-click flips)</span>`;
+      }
+      hoverTip.style.display = 'block';
+      const tipW = hoverTip.offsetWidth || 210;
+      hoverTip.style.left = Math.max(10, Math.min(rect.width - tipW - 20, e.clientX - rect.left)) + 'px';
+      hoverTip.style.top = Math.max(58, e.clientY - rect.top) + 'px';
+    } else if (!drag && !overUI && !state.preBegin && state.knifeHoverId === 250) {
+      hoverTip.innerHTML = '<b>Click</b> to pick up 3D PM40 knife';
+      hoverTip.style.display = 'block';
+      const tipW = hoverTip.offsetWidth || 210;
+      hoverTip.style.left = Math.max(10, Math.min(rect.width - tipW - 20, e.clientX - rect.left)) + 'px';
+      hoverTip.style.top = Math.max(58, e.clientY - rect.top) + 'px';
+    } else if (!drag && !overUI && !state.preBegin && state.knifeHoverId >= 241 && state.knifeHoverId <= 245) {
+      const reg = REGION_BY_ID[state.knifeHoverId - 240];
+      hoverTip.innerHTML = reg ? `<b>Click</b> to dip into <b>${reg.short}</b> ink bottle` : '';
+      hoverTip.style.display = reg ? 'block' : 'none';
+      hoverTip.style.left = (e.clientX - rect.left) + 'px';
+      hoverTip.style.top = (e.clientY - rect.top) + 'px';
+    } else if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && state.blockPlacing) {
       const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, parSliceForHover, state.draft.face);
       const inside = uv && uv[0] >= parSliceForHover.data.uMin && uv[0] <= parSliceForHover.data.uMax && uv[1] >= parSliceForHover.data.vMin && uv[1] <= parSliceForHover.data.vMax;
       if (inside) {
@@ -4125,7 +4551,7 @@
       } else {
         hoverTip.style.display = 'none';
       }
-    } else if (!drag && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && (state.sessionMode === 'learn' || state.reviewRevealed)) {
+    } else if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && (state.sessionMode === 'learn' || state.reviewRevealed)) {
       const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, parSliceForHover, state.draft.face);
       const info = uv ? describeSlicePoint(parSliceForHover.data, uv[0], uv[1], state.inkHexMap) : null;
       if (info) {
@@ -4142,7 +4568,7 @@
 
     if (!drag) return;
     const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
-    if (Math.hypot(dx, dy) > 4) drag.moved = true;
+    if (Math.hypot(dx, dy) > 5) drag.moved = true;
     if (!drag.moved) return;
     if (drag.isPan) state.pan = [drag.pan0[0] + dx * state.dpr, drag.pan0[1] - dy * state.dpr];
     else { state.yaw = drag.yaw0 + 0.0085 * dx; state.pitch = Math.max(-pi / 2, Math.min(pi / 2, drag.pitch0 + 0.0085 * dy)); state.camName = ''; }
@@ -4150,16 +4576,16 @@
   };
   stage.onpointerleave = () => {
     hoverTip.style.display = 'none';
-    if (state.hoveredPickId) { state.hoveredPickId = 0; stage.classList.remove('piece-hover'); scheduleRender(); }
+    if (state.hoveredPickId || state.knifeHoverId) { state.hoveredPickId = 0; state.knifeHoverId = 0; stage.classList.remove('piece-hover'); scheduleRender(); }
   };
   stage.onpointerup = e => {
     if (!drag) return;
     const btn = drag.btn;
-    const wasShortClick = !drag.moved && (performance.now() - drag.t0 < 360);
+    const wasShortClick = !drag.moved && (performance.now() - drag.t0 < 380);
     drag = null;
     if (!wasShortClick || state.preBegin) return;
 
-    // Hybrid P40 Knife Plane Flip: short right-click while holding P40 knife flips Axial <-> Sagittal (right-drag still pans!)
+    // Hybrid P40 Knife Plane Flip: short right-click while holding 3D PM40 knife rotates it 90° (Axial <-> Sagittal)
     if (btn === 2) {
       if (state.phase === 'slice' && state.knifeHeld && !state.parallelSliceId && !state.trayFocusMode) {
         flipKnifePlane();
@@ -4169,6 +4595,31 @@
 
     const rect = canvas.getBoundingClientRect();
     const cssX = e.clientX - rect.left, cssY = e.clientY - rect.top;
+    const pickPxX = cssX * (state.W / rect.width), pickPxY = cssY * (state.H / rect.height);
+
+    // 02 Slice & Block: Check 3D PM40 Knife (250) & Cradle (251) first!
+    if (state.phase === 'slice' && !state.trayFocusMode && state.lastKnife3D) {
+      const kpid = renderer.pickPieceAt(pickPxX, pickPxY, {
+        W: state.W, H: state.H, yaw: state.yaw, pitch: state.pitch,
+        centre: state.centre, zoomScale: state.baseScale * state.zoom, pan: state.pan,
+        drawList: getActiveDrawList(), partsOffset: getPartsOffset(),
+        boardPieces: null, knife3D: state.lastKnife3D, bottles3D: null,
+      });
+      if (kpid === 250 && !state.knifeHeld) {
+        setKnifeHeld(true);
+        return;
+      }
+      if (kpid === 251 && state.knifeHeld) {
+        setKnifeHeld(false);
+        return;
+      }
+      // Holding the 3D PM40 knife & clicked on the specimen/board -> physical slicing stroke & cut!
+      if (state.knifeHeld && !state.stowingInFlight && state.gap === 0) {
+        updateKnifeFromPointer(cssX, cssY);
+        triggerKnifeCutWithStroke();
+        return;
+      }
+    }
 
     // 02 Slice & Block (Slice View): Click slice to lock cassette position, or click inside locked cassette to stamp block!
     if (state.phase === 'slice' && state.parallelSliceId && state.blockPlacing) {
@@ -4194,13 +4645,13 @@
       return;
     }
 
-    // 02 Slice & Block (Main board): Smart Short-Click on any cut specimen piece opens its non-overlapping action menu!
-    if (state.phase === 'slice' && !state.trayFocusMode && !state.parallelSliceId && !state.boardSlicesActive && !state.stowingInFlight && state.boardSegs.length > 1 && state.lastBoardPieces) {
-      const pid = renderer.pickPieceAt(cssX * (state.W / rect.width), cssY * (state.H / rect.height), {
+    // 02 Slice & Block (Main board, knife resting): Smart Short-Click on any cut specimen piece opens its non-overlapping action menu!
+    if (state.phase === 'slice' && !state.knifeHeld && !state.trayFocusMode && !state.parallelSliceId && !state.boardSlicesActive && !state.stowingInFlight && state.boardSegs.length > 1 && state.lastBoardPieces) {
+      const pid = renderer.pickPieceAt(pickPxX, pickPxY, {
         W: state.W, H: state.H, yaw: state.yaw, pitch: state.pitch,
         centre: state.centre, zoomScale: state.baseScale * state.zoom, pan: state.pan,
         drawList: getActiveDrawList(), partsOffset: getPartsOffset(),
-        boardPieces: state.lastBoardPieces,
+        boardPieces: state.lastBoardPieces, knife3D: null, bottles3D: null,
       });
       const clickedSeg = pid ? state.boardSegs.find(s => s.pickId === pid) : null;
       if (clickedSeg) {
@@ -4213,15 +4664,28 @@
       return;
     }
 
-    // 01 Ink: GPU-picked painting using active colour brush (always unlocked)
+    // 01 Ink: Click a 3D ink bottle on the board (241..245) to pick up that dye, OR click the specimen surface to paint!
     if (state.phase === 'ink' && getProcedureFlags().head) {
-      const hit = renderer.pickSurfaceAt(cssX * (state.W / rect.width), cssY * (state.H / rect.height), {
+      if (state.lastBottles3D) {
+        const bpid = renderer.pickPieceAt(pickPxX, pickPxY, {
+          W: state.W, H: state.H, yaw: state.yaw, pitch: state.pitch,
+          centre: state.centre, zoomScale: state.baseScale * state.zoom, pan: state.pan,
+          drawList: getActiveDrawList(), partsOffset: getPartsOffset(),
+          boardPieces: null, knife3D: null, bottles3D: state.lastBottles3D,
+        });
+        if (bpid >= 241 && bpid <= 245) {
+          state.activeBrushRegion = bpid - 240;
+          syncInkUI();
+          scheduleRender();
+          return;
+        }
+      }
+      const hit = renderer.pickSurfaceAt(pickPxX, pickPxY, {
         W: state.W, H: state.H, yaw: state.yaw, pitch: state.pitch,
         centre: state.centre, zoomScale: state.baseScale * state.zoom, pan: state.pan,
         drawList: getActiveDrawList(), partsOffset: getPartsOffset(),
       });
       if (hit.regionId >= 1 && hit.regionId <= 5) {
-        // Apply active colour to the clicked anatomical surface
         paintRegion(hit.regionId, state.sopColors[state.activeBrushRegion].hex, true);
       }
       return;
@@ -4254,12 +4718,15 @@
     }
   }, { passive: false });
 
-  // First-load choreography: Vector "Loading" splash -> Main board 8x8 Bayer dithers in -> "Welcome to Virtual Lab" over grayed board!
+  // First-load choreography: Dither masks loading -> Dither dissolves to clean board -> Specimen drops from above & plops with jiggle -> Welcome modal!
   onSplashDoneCb = () => {
     resize();
-    playBoardDitherReveal(() => {
-      $('#welcome-modal').classList.remove('hidden');
-    });
+    playBoardDitherReveal(
+      () => triggerSpecimenPlop(() => {
+        $('#welcome-modal').classList.remove('hidden');
+      }),
+      null
+    );
   };
   setupProcedure(true);
   syncTumourSizeUI();
