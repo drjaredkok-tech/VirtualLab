@@ -72,7 +72,12 @@
   const state = {
     mode: 1, // 1 = Classical Whipple
     sessionMode: 'learn', // 'learn' | 'assessment'
-    phase: 'ink', // 'ink' | 'slice' | 'blocks'
+    phase: 'ink', // 'ink' | 'slice' (02 Slice & Block unified)
+    preBegin: true, // Hide side panels until user picks Specimen Setup / Landmarks & clicks BEGIN
+    onboardingChoice: null, // 'tutorial' | 'education' | 'explore'
+    knifeHeld: false, // PM40 pathology knife picked up from magnetic rest
+    blockPlacing: false, // Big "+ Add Block" cassette placement active inside Slice View
+    blockPosLocked: false, // True once user clicks slice to lock cassette position before Confirm
     siteKey: 'Pancreatic head',
     tumourSizeMm: 22, // 10–46 mm (pT1 <=20, pT2 21–40, pT3 >40)
     gap: 0,
@@ -230,7 +235,90 @@
     activeStreams.set(el, timer);
   }
 
-  // Gentle smooth CSS entrance transition (replaces dithering)
+  // First-load 8x8 Bayer Ordered-Dither Dissolve of the main specimen board
+  function playBoardDitherReveal(onComplete) {
+    const dCanvas = $('#board-dither-canvas');
+    if (!dCanvas) { if (onComplete) onComplete(); return; }
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) { if (onComplete) onComplete(); return; }
+
+    const rect = stage.getBoundingClientRect();
+    const cell = 3; // crisp 3px pixel cells
+    const bw = Math.max(48, Math.ceil(rect.width / cell));
+    const bh = Math.max(36, Math.ceil(rect.height / cell));
+    dCanvas.width = bw;
+    dCanvas.height = bh;
+    const ctx = dCanvas.getContext('2d');
+    if (!ctx) { if (onComplete) onComplete(); return; }
+
+    // Classic 8x8 Bayer matrix (normalized 0..63/64)
+    const B8 = [
+       0, 32,  8, 40,  2, 34, 10, 42,
+      48, 16, 56, 24, 50, 18, 58, 26,
+      12, 44,  4, 36, 14, 46,  6, 38,
+      60, 28, 52, 20, 62, 30, 54, 22,
+       3, 35, 11, 43,  1, 33,  9, 41,
+      51, 19, 59, 27, 49, 17, 57, 25,
+      15, 47,  7, 39, 13, 45,  5, 37,
+      63, 31, 55, 23, 61, 29, 53, 21,
+    ];
+    const img = ctx.createImageData(bw, bh);
+    const data = img.data;
+    dCanvas.classList.add('active');
+
+    const dur = 1050;
+    const t0 = performance.now();
+    let cbFired = false;
+
+    function tick(now) {
+      const p = Math.min(1, (now - t0) / dur);
+      const ease = 1 - Math.pow(1 - p, 2.2);
+      // Sweep dissolve threshold from 0 (solid dither field) -> 1.18 (100% clear live 3D board!)
+      const thresh = ease * 1.18;
+
+      for (let y = 0; y < bh; y++) {
+        const yOff = (y & 7) << 3;
+        const ny = (y / bh) - 0.5;
+        for (let x = 0; x < bw; x++) {
+          const idx = (y * bw + x) << 2;
+          const bayer = B8[yOff + (x & 7)] / 64;
+          // Radial centre-out bias so specimen reveals from the centre outward through Bayer pixels!
+          const nx = (x / bw) - 0.5;
+          const rad = Math.hypot(nx, ny) * 0.42;
+          const v = bayer * 0.78 + rad;
+
+          if (v < thresh - 0.14) {
+            // Fully revealed live 3D board pixel
+            data[idx + 3] = 0;
+          } else if (v < thresh - 0.04) {
+            // Crisp #eaff94 highlight leading edge
+            data[idx] = 234; data[idx + 1] = 255; data[idx + 2] = 148; data[idx + 3] = 225;
+          } else if (v < thresh + 0.06) {
+            // Clinical #94ffaf mint dither band
+            data[idx] = 148; data[idx + 1] = 255; data[idx + 2] = 175; data[idx + 3] = 215;
+          } else {
+            // Deep #000c38 dither backdrop
+            data[idx] = 0; data[idx + 1] = 12; data[idx + 2] = 56; data[idx + 3] = 235;
+          }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+
+      if (p >= 0.78 && !cbFired) {
+        cbFired = true;
+        if (onComplete) onComplete();
+      }
+      if (p < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        dCanvas.classList.remove('active');
+        setTimeout(() => { ctx.clearRect(0, 0, bw, bh); }, 260);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // Gentle smooth CSS entrance transition
   function smoothReveal(el) {
     if (!el) return;
     el.classList.remove('smooth-in');
@@ -712,6 +800,7 @@
   function updateShaveTargets(partsOffset, threatenedKeys) {
     const wrap = $('#shave-targets');
     const show = Boolean(
+      !state.preBegin &&
       state.phase === 'slice' &&
       !state.parallelSliceId &&
       !state.trayFocusMode &&
@@ -1062,14 +1151,16 @@
     const parallelSlice = state.parallelSliceId ? (state.slices.find(s => s.id === state.parallelSliceId) || null) : null;
     const inReconPiP = state.trayFocusMode;
 
-    // Live knife preview: works BOTH on main board (turns warning AMBER if crossing an un-shaved en-face end!) AND inside Parallel Slice Stage (thin-slice knife!)
+    // Live knife preview: ONLY visible when the PM40 knife is picked up (`state.knifeHeld`)!
+    // Works BOTH on main board (amber warning if crossing un-shaved en-face end) AND inside Slice View (thin-slice knife!)
     let knifePreview = null;
-    const threatenedSpecs = (!inReconPiP && !parallelSlice && !state.heldSliceId && !state.stowingInFlight && !state.boardSlicesActive && state.phase === 'slice' && state.gap === 0)
+    const knifeActiveOnBoard = !state.preBegin && !inReconPiP && !parallelSlice && !state.heldSliceId && !state.stowingInFlight && !state.boardSlicesActive && state.phase === 'slice' && state.gap === 0 && state.knifeHeld;
+    const threatenedSpecs = knifeActiveOnBoard
       ? getThreatenedEnFaceSpecs(state.sliceAxis, state.slicePos)
       : [];
     const threatenedKeys = new Set(threatenedSpecs.map(s => s.key));
 
-    if (!inReconPiP && !state.thinAnimInFlight && parallelSlice && state.phase === 'slice' && state.parThinPos !== null && (parallelSlice.hi - parallelSlice.lo) >= 2.0) {
+    if (!state.preBegin && !inReconPiP && !state.thinAnimInFlight && parallelSlice && state.phase === 'slice' && state.knifeHeld && state.parThinPos !== null && (parallelSlice.hi - parallelSlice.lo) >= 2.0) {
       const cShift = parallelSlice.axis === 'axial'
         ? [0, state.centre[1] - parallelSlice.cutVal, 0]
         : [state.centre[0] - parallelSlice.cutVal, 0, 0];
@@ -1077,16 +1168,16 @@
         visible: true, axis: parallelSlice.axis, cutVal: state.parThinPos,
         bounds: getKnifeBounds(), contourLines: null, shift: cShift, warn: false,
       };
-    } else if (!inReconPiP && !parallelSlice && !state.heldSliceId && !state.stowingInFlight && !state.boardSlicesActive && state.phase === 'slice' && state.gap === 0) {
+    } else if (knifeActiveOnBoard) {
       let knifeShift = [0, 0, 0];
       const hostSeg = state.boardSegs.find(s => s.axis === state.sliceAxis && state.slicePos > s.lo && state.slicePos < s.hi);
       if (hostSeg) knifeShift = hostSeg.shift;
       knifePreview = { visible: true, axis: state.sliceAxis, cutVal: state.slicePos, bounds: getKnifeBounds(), contourLines: state.knifeContourLines, shift: knifeShift, warn: threatenedKeys.size > 0 };
     }
 
-    // Build 3D dashed shave rings around unsampled surgical ends in 02 Slice!
+    // Build 3D dashed shave rings around unsampled surgical ends in 02 Slice & Block!
     let shaveRings = null;
-    if (!inReconPiP && !parallelSlice && !state.boardSlicesActive && !state.faceViewMode && state.phase === 'slice' && state.gap === 0) {
+    if (!state.preBegin && !inReconPiP && !parallelSlice && !state.boardSlicesActive && !state.faceViewMode && state.phase === 'slice' && state.gap === 0) {
       const unsampled = getUnsampledEnFaceSpecs();
       if (unsampled.length) {
         shaveRings = unsampled.map(sp => {
@@ -1103,7 +1194,7 @@
       }
     }
 
-    const activeDraft = (!inReconPiP && state.phase === 'blocks' && state.blockSource !== 'enface' && (parallelSlice || activeSlice)) ? state.draft : null;
+    const activeDraft = (!state.preBegin && !inReconPiP && state.phase === 'slice' && parallelSlice && state.blockPlacing) ? state.draft : null;
 
     // Highlight slab in Reconstructed Top-Right PiP window!
     let highlightSlabRange = null;
@@ -1222,7 +1313,7 @@
     $('#slice-pos-out').value = `${topMm} + ${botMm} mm`;
   }
 
-  function enterParallelSlice(sliceId, faceLetter) {
+  function enterParallelSlice(sliceId, faceLetter, armBlock) {
     const sl = state.slices.find(s => s.id === sliceId);
     if (!sl) return;
     if (state.trayFocusMode) setTrayFocusMode(false);
@@ -1230,16 +1321,26 @@
     state.smartMenuSegUid = null;
     state.parallelSliceId = sl.id;
     state.activeSliceId = sl.id;
+    state.blockSource = sl.id;
     state.parThinPos = null;
     state.parallelPieces = null;
     state.thinAnimInFlight = false;
+    state.blockPlacing = Boolean(armBlock);
+    state.blockPosLocked = false;
+    if (armBlock) state.knifeHeld = false;
     stage.classList.add('parallel-mode');
+    stage.classList.toggle('mode-block', state.blockPlacing);
+    stage.classList.toggle('mode-knife', state.knifeHeld);
     renderer.uploadSliceTexture(sl.id, sl.data.canvas);
     renderer.uploadCutTexture(sl.data.canvas);
     state.draft.sliceId = sl.id;
     const face = faceLetter || 'B';
     state.draft.face = `${sl.id}-${face}`;
-    $('#parallel-bar-label').textContent = `Parallel Slice Stage · ${sl.id} (${(sl.thickness || (sl.hi - sl.lo)).toFixed(1)} mm)`;
+    const sp = SITES[state.siteKey] || [-17, 4, 2];
+    state.draft.centreUVmm = sl.axis === 'axial'
+      ? [Math.round(sp[0] + 4), Math.round(sp[2] - 5)]
+      : [Math.round(sp[2]), Math.round(sp[1])];
+    $('#parallel-bar-label').textContent = `Slice View · ${sl.id} (${(sl.thickness || (sl.hi - sl.lo)).toFixed(1)} mm)`;
     const onBoardSeg = state.boardSegs.find(s => s.sliceId === sl.id);
     const canStow = Boolean(onBoardSeg && !sl.stowed);
     $('#btn-parallel-stow').classList.toggle('hidden', !canStow);
@@ -1261,7 +1362,9 @@
     state.parThinPos = null;
     state.parallelPieces = null;
     state.thinAnimInFlight = false;
-    stage.classList.remove('parallel-mode');
+    state.blockPlacing = false;
+    state.blockPosLocked = false;
+    stage.classList.remove('parallel-mode', 'mode-block');
     $('#slice-pos').disabled = false;
     $('#slice-pos-label').textContent = 'Cut plane position';
     updateSliceRange();
@@ -1275,6 +1378,64 @@
     updateKnifeContour();
     syncAllUI();
     updateStageBanner();
+    scheduleRender();
+  }
+
+  function setKnifeHeld(held) {
+    const canHold = !state.preBegin && state.phase === 'slice' && state.gap === 0;
+    state.knifeHeld = Boolean(held && canHold);
+    if (state.knifeHeld) {
+      state.blockPlacing = false;
+      state.blockPosLocked = false;
+      stage.classList.remove('mode-block');
+      if (state.parallelSliceId) {
+        const sl = state.slices.find(s => s.id === state.parallelSliceId);
+        if (sl) syncParallelThinKnife(sl);
+      } else {
+        updateKnifeContour();
+      }
+    }
+    stage.classList.toggle('mode-knife', state.knifeHeld);
+    syncAllUI();
+    scheduleRender();
+  }
+
+  function flipKnifePlane(nextAxis) {
+    if (!state.knifeHeld || state.phase !== 'slice' || state.parallelSliceId) return;
+    const target = nextAxis || (state.sliceAxis === 'axial' ? 'sagittal' : 'axial');
+    if (target === state.sliceAxis) return;
+    if (state.boardSlicesActive) { state.boardSlicesActive = false; state.boardPieces = null; }
+    state.sliceAxis = target;
+    $('#slice-axis').value = target;
+    updateSliceRange();
+    updateKnifeContour();
+    const hud = $('#knife-hud');
+    if (hud) {
+      hud.classList.remove('flipped');
+      void hud.offsetWidth;
+      hud.classList.add('flipped');
+    }
+    syncAllUI();
+    scheduleRender();
+  }
+
+  function armBlockPlacement(on) {
+    if (!state.parallelSliceId || state.phase !== 'slice') {
+      state.blockPlacing = false;
+      state.blockPosLocked = false;
+      stage.classList.remove('mode-block');
+      syncAllUI();
+      scheduleRender();
+      return;
+    }
+    state.blockPlacing = Boolean(on);
+    state.blockPosLocked = false;
+    if (state.blockPlacing) {
+      state.knifeHeld = false;
+      stage.classList.remove('mode-knife');
+    }
+    stage.classList.toggle('mode-block', state.blockPlacing);
+    syncAllUI();
     scheduleRender();
   }
 
@@ -1481,11 +1642,11 @@
     $('#sgi-btn-sample').onclick = () => {
       state.blockSource = sl.id;
       setTrayFocusMode(false);
-      if (state.phase !== 'blocks') setPhase('blocks');
-      else { focusSlice(sl.id, 'B', true); syncAllUI(); }
+      if (state.phase !== 'slice') setPhase('slice');
+      enterParallelSlice(sl.id, 'B', true);
     };
     $('#sgi-btn-3d').onclick = () => {
-      enterParallelSlice(sl.id, 'B');
+      enterParallelSlice(sl.id, 'B', false);
       syncAllUI();
     };
   }
@@ -1493,12 +1654,10 @@
   function renderSliceGallery() {
     const grid = $('#sg-grid');
     const assessBlind = state.sessionMode === 'assessment' && !state.reviewRevealed;
-    $('#sg-heading').textContent = state.phase === 'blocks'
-      ? `Block View · Serial Slices (${state.slices.length})`
-      : `Serial Slices Bench Tray (${state.slices.length})`;
+    $('#sg-heading').textContent = `Serial Slices Bench Tray (${state.slices.length})`;
     if (!state.slices.length) {
       $('#sg-inspector').classList.remove('show');
-      grid.innerHTML = '<div style="color:#9ac0c5;font-size:12px;padding:10px">No serial slices cut yet. Commit slices in <b>02 Slice</b> to see them on the bench tray.</div>';
+      grid.innerHTML = '<div style="color:#9ac0c5;font-size:12px;padding:10px">No serial slices cut yet. Pick up the P40 knife in <b>02 Slice &amp; Block</b> to slice the specimen.</div>';
       return;
     }
     renderSelectedTrayInspector();
@@ -1513,7 +1672,7 @@
         <div class="sg-title"><span>${sl.id} · ${sl.axis === 'axial' ? 'Axial' : 'Sagittal'}</span><span>${sl.cutVal >= 0 ? '+' : ''}${sl.cutVal.toFixed(1)} mm</span></div>
         <div class="stags" style="margin-top:4px">${tags.map(t => `<span class="stag${t === 'Tumour' ? ' tum' : ''}">${t}</span>`).join('')}</div>
         <div class="sg-actions">
-          <button type="button" class="sg-act" data-act="block">Sample Block</button>
+          <button type="button" class="sg-act" data-act="block">+ Add Block</button>
         </div>
       `;
       card.onmouseenter = () => { state.pipHoveredSliceId = sl.id; scheduleRender(); };
@@ -1522,8 +1681,8 @@
         e.stopPropagation();
         state.blockSource = sl.id;
         setTrayFocusMode(false);
-        if (state.phase !== 'blocks') setPhase('blocks');
-        else { focusSlice(sl.id, 'B', true); syncAllUI(); }
+        if (state.phase !== 'slice') setPhase('slice');
+        enterParallelSlice(sl.id, 'B', true);
       };
       // Clicking a slice in Tray View DOES NOT close Tray View — it pins its cut-plane highlight in the top-right 3D PiP & opens interactive hover labels!
       card.onclick = () => {
@@ -1536,21 +1695,25 @@
     });
   }
 
-  // Workflow Phase Switching (Ink is always unlocked — move freely between Ink, Slice, Block)
+  // 2-Step Workflow Phase Switching (01 Ink <-> 02 Slice & Block)
   function setPhase(phase) {
-    state.phase = phase;
-    if (phase !== 'slice' && phase !== 'blocks' && state.trayFocusMode) setTrayFocusMode(false);
-    if (phase !== 'slice' && state.boardSlicesActive) {
+    const next = phase === 'ink' ? 'ink' : 'slice';
+    state.phase = next;
+    if (next !== 'slice' && state.trayFocusMode) setTrayFocusMode(false);
+    if (next !== 'slice' && state.boardSlicesActive) {
       state.boardSlicesActive = false;
       state.boardPieces = null;
     }
-    if (phase !== 'slice') {
+    if (next !== 'slice') {
+      state.knifeHeld = false;
+      state.blockPlacing = false;
+      state.blockPosLocked = false;
       state.faceViewMode = null;
       state.smartMenuSegUid = null;
       state.hoveredPickId = 0;
-      stage.classList.remove('piece-hover');
+      stage.classList.remove('piece-hover', 'mode-knife', 'mode-block');
     }
-    if (phase !== 'slice' && state.heldSliceId) {
+    if (next !== 'slice' && state.heldSliceId) {
       const sl = state.slices.find(s => s.id === state.heldSliceId);
       if (sl) sl.stowed = true;
       state.boardSegs = state.boardSegs.filter(s => s.sliceId !== state.heldSliceId);
@@ -1558,50 +1721,25 @@
       state.flyingSlab = null;
       state.activeSliceId = null;
     }
-    if (phase === 'ink' && state.parallelSliceId) {
+    if (next === 'ink' && state.parallelSliceId) {
       state.parallelSliceId = null;
+      state.parThinPos = null;
+      state.parallelPieces = null;
+      state.thinAnimInFlight = false;
       stage.classList.remove('parallel-mode');
+      setView('3D');
     }
-    stage.classList.toggle('mode-ink', phase === 'ink');
-    stage.classList.toggle('mode-block', phase === 'blocks' && state.blockSource !== 'enface' && Boolean(state.parallelSliceId || getActiveSlice()));
+    stage.classList.toggle('mode-ink', next === 'ink');
+    stage.classList.toggle('mode-block', next === 'slice' && Boolean(state.parallelSliceId && state.blockPlacing));
 
-    if (phase === 'slice') {
-      if (state.parallelSliceId) {
-        state.parallelSliceId = null;
-        state.parThinPos = null;
-        state.parallelPieces = null;
-        state.thinAnimInFlight = false;
-        stage.classList.remove('parallel-mode');
-        $('#slice-pos').disabled = false;
-        $('#slice-pos-label').textContent = 'Cut plane position';
-        setView('3D');
-      }
-      state.activeSliceId = state.heldSliceId || null;
+    if (next === 'slice') {
+      state.activeSliceId = state.parallelSliceId || state.heldSliceId || null;
       updateSliceRange();
       updateKnifeContour();
-    } else if (phase === 'blocks') {
-      // Entering 03 Block immediately brings up Slice View whenever slices exist!
-      if (state.slices.length) {
-        const targetSl = state.slices.find(s => s.id === state.blockSource)
-          || state.slices.find(s => s.data && s.data.hasTumour)
-          || state.slices[0];
-        state.blockSource = targetSl.id;
-        stage.classList.add('mode-block');
-        const sp = SITES[state.siteKey] || [-17, 4, 2];
-        state.draft.centreUVmm = targetSl.axis === 'axial'
-          ? [Math.round(sp[0] + 4), Math.round(sp[2] - 5)]
-          : [Math.round(sp[2]), Math.round(sp[1])];
-        enterParallelSlice(targetSl.id, 'B');
-      } else {
-        state.blockSource = 'enface';
-        if (state.trayFocusMode) setTrayFocusMode(false);
-        if (state.parallelSliceId) { state.parallelSliceId = null; stage.classList.remove('parallel-mode'); }
-        state.activeSliceId = null;
-      }
     }
     updateStageBanner();
     syncAllUI();
-    smoothReveal($('#panel-' + phase));
+    smoothReveal($('#panel-' + next));
     scheduleRender();
   }
 
@@ -1620,6 +1758,7 @@
 
     state.gap = 0; $('#gap').value = '0'; $('#gap').setAttribute('aria-valuetext', '0%'); $('#amount').value = '0%';
     state.zoom = 1.0; state.pan = [0, 0];
+    state.knifeHeld = false; state.blockPlacing = false; state.blockPosLocked = false;
     state.boardSegs = []; state.nextSegId = 1; state.lastCutCoord = null;
     state.faceViewMode = null; state.faceRefCoord = null;
     state.hoveredPickId = 0; state.smartMenuSegUid = null;
@@ -1631,7 +1770,7 @@
     state.slices = []; state.nextSliceNum = 1; state.activeSliceId = null; state.isolatePiece = null;
     state.heldSliceId = null; state.parallelSliceId = null; state.flyingSlab = null;
     state.boardSlicesActive = false; state.boardPieces = null; state.stowingInFlight = false;
-    stage.classList.remove('parallel-mode', 'piece-hover');
+    stage.classList.remove('parallel-mode', 'piece-hover', 'mode-knife', 'mode-block');
     $('#slice-pos').disabled = false;
     $('#slice-pos-label').textContent = 'Cut plane position';
     $('#btn-return-3d').classList.add('hidden');
@@ -2626,7 +2765,7 @@
   }
 
   function updateSliceStripUI() {
-    const show = (state.phase === 'slice' || state.phase === 'blocks') && !state.trayFocusMode;
+    const show = !state.preBegin && state.phase === 'slice' && !state.trayFocusMode;
     $('#slice-strip').classList.toggle('hidden', !show);
     if (state.trayFocusMode) renderSliceGallery();
     if (!show) return;
@@ -2639,8 +2778,7 @@
     // "Move slices to board" button inside the Slices panel
     const boardBtn = $('#btn-slices-to-board');
     if (boardBtn) {
-      const showBoardBtn = state.phase === 'slice';
-      boardBtn.classList.toggle('hidden', !showBoardBtn);
+      boardBtn.classList.remove('hidden');
       boardBtn.disabled = traySlices.length === 0 || Boolean(state.heldSliceId) || state.stowingInFlight;
       boardBtn.classList.toggle('active', state.boardSlicesActive);
       boardBtn.textContent = state.boardSlicesActive ? '← Stow slices to tray' : '⇄ Move slices to board';
@@ -2649,40 +2787,13 @@
     const wrap = $('#slice-cards');
     wrap.replaceChildren();
 
-    // In 03 Block: first chip is dedicated "En-face Margins (A1-A4)"
-    if (state.phase === 'blocks') {
-      const ef = document.createElement('button');
-      ef.type = 'button';
-      ef.className = 'scard' + (state.blockSource === 'enface' ? ' sel' : '');
-      const efDone = state.blocks.filter(b => b.isEnFace).length;
-      const efTotal = getEnFaceSpecs().length;
-      ef.innerHTML = `
-        <div class="smeta">
-          <div class="sid">En-face (A1–A4)</div>
-          <div style="color:#a4c5c8;font-size:10px">Surgical ends</div>
-          <div class="stags"><span class="stag enface">${efDone}/${efTotal} sampled</span></div>
-        </div>
-      `;
-      ef.onclick = () => {
-        state.blockSource = 'enface';
-        if (state.trayFocusMode) setTrayFocusMode(false);
-        if (state.parallelSliceId) { state.parallelSliceId = null; stage.classList.remove('parallel-mode'); }
-        state.activeSliceId = null;
-        state.isolatePiece = null;
-        stage.classList.remove('mode-block');
-        setView('3D');
-        syncAllUI();
-      };
-      wrap.append(ef);
-    }
-
-    if (!traySlices.length && state.phase === 'slice') {
-      wrap.innerHTML = '<div style="color:#8eb4ba;font-size:11.5px;padding:6px 2px">No stowed slices yet — commit a slice &amp; click <b>Move to tray</b>, or use <b>Auto 8-slice</b>.</div>';
+    if (!traySlices.length) {
+      wrap.innerHTML = '<div style="color:#8eb4ba;font-size:11.5px;padding:6px 2px">No stowed slices yet — pick up the <b>P40 knife</b> &amp; commit a slice, or use <b>Auto 8-slice</b>.</div>';
       return;
     }
 
     traySlices.forEach(sl => {
-      const sel = (state.phase === 'blocks' && state.blockSource === sl.id) || (state.phase === 'slice' && state.parallelSliceId === sl.id);
+      const sel = state.parallelSliceId === sl.id;
       const card = document.createElement('button');
       card.type = 'button';
       card.dataset.sliceId = sl.id;
@@ -2699,15 +2810,7 @@
       card.onmouseleave = hideSliceZoom;
       card.onclick = () => {
         hideSliceZoom();
-        if (state.phase === 'blocks') {
-          state.blockSource = sl.id;
-          stage.classList.add('mode-block');
-          const sp = SITES[state.siteKey] || [-17, 4, 2];
-          state.draft.centreUVmm = sl.axis === 'axial' ? [Math.round(sp[0] + 4), Math.round(sp[2] - 5)] : [Math.round(sp[2]), Math.round(sp[1])];
-          enterParallelSlice(sl.id, 'B');
-        } else {
-          enterParallelSlice(sl.id, 'B');
-        }
+        enterParallelSlice(sl.id, 'B', false);
       };
       wrap.append(card);
     });
@@ -2935,15 +3038,17 @@
     state.selectedBlockId = cid;
     const blk = state.blocks.find(b => b.cassette === cid);
     if (blk) {
+      if (state.phase !== 'slice') setPhase('slice');
       if (blk.isEnFace) {
         state.blockSource = 'enface';
+        if (state.parallelSliceId) exitParallelSlice(true);
         state.activeSliceId = null;
         state.isolatePiece = null;
         const spec = getEnFaceSpecs().find(s => s.key === blk.enFaceKey);
         if (spec) [state.yaw, state.pitch] = spec.angle;
       } else {
         state.blockSource = blk.sliceId;
-        focusSlice(blk.sliceId, blk.face.endsWith('-A') ? 'A' : 'B', true);
+        enterParallelSlice(blk.sliceId, blk.face.endsWith('-A') ? 'A' : 'B', false);
       }
     }
     syncAllUI();
@@ -2951,15 +3056,12 @@
   }
 
   function updateBlockUI() {
-    const isEnFace = state.blockSource === 'enface';
-    $('#block-enface-ui').classList.toggle('hidden', !isEnFace);
-    $('#block-slice-ui').classList.toggle('hidden', isEnFace);
-
     const assess = state.sessionMode === 'assessment';
     $('#enface-assess-rationale').classList.toggle('hidden', !assess);
 
-    if (isEnFace) {
-      const wrap = $('#enface-list');
+    // Always keep collapsible En-face A1-A4 margin strip in sync
+    const wrap = $('#enface-list');
+    if (wrap) {
       wrap.replaceChildren();
       getEnFaceSpecs().forEach(sp => {
         const existing = state.blocks.find(b => b.enFaceKey === sp.key);
@@ -2972,13 +3074,13 @@
         btn.onclick = () => addEnFaceBlock(sp, true);
         wrap.append(btn);
       });
-      return;
     }
 
-    const sl = getActiveSlice();
-    $('#blocks-need-slice').classList.toggle('hidden', Boolean(sl));
-    $('#blocks-slice-controls').classList.toggle('hidden', !sl);
-    if (!sl) return;
+    const parSl = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
+    const showSliceBlockUI = Boolean(!state.preBegin && state.phase === 'slice' && parSl && !state.trayFocusMode);
+    $('#blocks-slice-controls').classList.toggle('hidden', !showSliceBlockUI);
+    $('#slice-block-bar').classList.toggle('hidden', !showSliceBlockUI);
+    if (!showSliceBlockUI || !parSl) return;
 
     const cas = CASSETTE_TYPES[state.cassetteKey];
     state.draft.sizeMm = [cas.defW, cas.defH, cas.depth];
@@ -2988,7 +3090,7 @@
     $('#learn-block-card').classList.toggle('hidden', assess);
     $('#assess-block-card').classList.toggle('hidden', !assess);
 
-    const a = analyzeBlockOnCutFace(sl.data, state.draft.centreUVmm, state.draft.sizeMm, state.draft.rotationDeg, state.inkHexMap);
+    const a = analyzeBlockOnCutFace(parSl.data, state.draft.centreUVmm, state.draft.sizeMm, state.draft.rotationDeg, state.inkHexMap);
     const maxOv = state.blocks.reduce((mx, b) => Math.max(mx, computeBlockOverlap(state.draft, b)), 0);
 
     const nextId = nextSequentialBlockKey();
@@ -3000,23 +3102,45 @@
         $('#learn-auto-title').textContent = titleText;
         streamAffectText($('#learn-auto-structs'), structsText, { speed: 46 });
       }
-      $('#next-cid').textContent = nextId;
+    }
+    $('#next-cid').textContent = nextId;
+
+    // Sync big Slice View "+ Add Block" bar state (Idle -> Arm cassette cursor -> Lock position -> Confirm!)
+    const bigBtn = $('#btn-sv-add-block');
+    const bigTxt = $('#sv-add-block-txt');
+    const hintEl = $('#sv-blk-hint');
+    const cancelBtn = $('#btn-sv-cancel-block');
+    if (!state.blockPlacing) {
+      bigBtn.classList.remove('confirm');
+      bigTxt.textContent = `+ Add Block (${nextId})`;
+      hintEl.classList.add('hidden');
+      cancelBtn.classList.add('hidden');
+    } else if (!state.blockPosLocked) {
+      bigBtn.classList.add('confirm');
+      bigTxt.textContent = `✓ Confirm Block (${nextId})`;
+      hintEl.textContent = 'Move across slice & click to lock cassette position';
+      hintEl.classList.remove('hidden');
+      cancelBtn.classList.remove('hidden');
     } else {
-      $('#next-cid').textContent = nextId;
+      bigBtn.classList.add('confirm');
+      bigTxt.textContent = `✓ Confirm Block (${nextId})`;
+      hintEl.textContent = 'Position locked — click Confirm (or click slice to move)';
+      hintEl.classList.remove('hidden');
+      cancelBtn.classList.remove('hidden');
     }
 
     const warns = [];
-    if (a.emptyWarning) warns.push('<div class="callout danger"><b>Empty lumen / void:</b> Cassette covers mostly empty space (no credit under G091).</div>');
-    if (maxOv >= 0.35) warns.push(`<div class="callout warn"><b>Overlap warning:</b> ${Math.round(maxOv * 100)}% overlap with an existing block on ${state.draft.face}.</div>`);
-    if (!assess && a.anteriorOnly) warns.push('<div class="callout info"><b>G091 distinction:</b> Anterior surface requires breach for involvement (1 mm rule does not apply).</div>');
+    if (state.blockPlacing && a.emptyWarning) warns.push('<div class="callout danger"><b>Empty lumen / void:</b> Cassette covers mostly empty space (no credit under G091).</div>');
+    if (state.blockPlacing && maxOv >= 0.35) warns.push(`<div class="callout warn"><b>Overlap warning:</b> ${Math.round(maxOv * 100)}% overlap with an existing block on ${state.draft.face}.</div>`);
+    if (state.blockPlacing && !assess && a.anteriorOnly) warns.push('<div class="callout info"><b>G091 distinction:</b> Anterior surface requires breach for involvement (1 mm rule does not apply).</div>');
     $('#blk-warnings').innerHTML = warns.join('');
     $('#btn-del-block').classList.toggle('hidden', !state.selectedBlockId);
   }
 
-  // Persistent Block Tray (Detach button visible ONLY in 03 Block!)
+  // Persistent Block Tray (Detach button visible in 02 Slice & Block!)
   function updateTrayUI() {
     $('#tray-count').textContent = String(state.blocks.length);
-    $('#btn-popout').classList.toggle('hidden', state.phase !== 'blocks');
+    $('#btn-popout').classList.toggle('hidden', state.preBegin || state.phase !== 'slice');
     const wrap = $('#tray-cards');
     if (!state.blocks.length) {
       wrap.innerHTML = '<div class="tray-empty">No blocks sampled yet.</div>';
@@ -3340,22 +3464,44 @@
     $('#landmarks-body').classList.toggle('hidden', assess && !state.reviewRevealed);
     $('#marks').disabled = assess && !state.reviewRevealed;
 
-    // Workflow tabs (Dot Expand buttons — all freely accessible, no ink lock)
-    ['ink', 'slice', 'blocks'].forEach(p => {
+    // 2-Step Workflow tabs (01 Ink → 02 Slice & Block)
+    ['ink', 'slice'].forEach(p => {
       const btn = $('#tab-' + p);
-      btn.setAttribute('aria-selected', String(state.phase === p));
-      $('#panel-' + p).classList.toggle('hidden', state.phase !== p);
+      if (btn) btn.setAttribute('aria-selected', String(state.phase === p));
+      const pan = $('#panel-' + p);
+      if (pan) pan.classList.toggle('hidden', state.phase !== p);
     });
 
-    // Slice controls: serial slice button is GREYED OUT while a newly cut slice is awaiting "Move to tray"!
+    // Slice controls + Tactile PM40 Knife dock & Hybrid Plane HUD
     const sepBlocked = state.gap > 0;
     $('#slice-sep-block').classList.toggle('hidden', !sepBlocked);
     $('#slice-controls').classList.toggle('hidden', sepBlocked);
     const heldSl = state.heldSliceId ? state.slices.find(s => s.id === state.heldSliceId) : null;
     const parSl = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
     const focusSl = parSl || heldSl;
+
+    const showKnifeDock = !state.preBegin && state.phase === 'slice' && !sepBlocked && !state.trayFocusMode;
+    const dock = $('#p40-knife-dock');
+    dock.classList.toggle('hidden', !showKnifeDock);
+    dock.setAttribute('aria-pressed', String(state.knifeHeld));
+    $('#p40-dock-title').textContent = state.knifeHeld ? 'P40 Knife in Hand' : (parSl ? 'Pick up P40 (Thin cut)' : 'Pick up P40 Knife');
+    $('#p40-dock-sub').textContent = state.knifeHeld ? 'Click or Esc to put down' : 'Macro-trimming blade';
+
+    $('#knife-rest-note').classList.toggle('hidden', state.knifeHeld);
+    $('#knife-active-controls').classList.toggle('hidden', !state.knifeHeld);
+
+    const showKnifeHud = showKnifeDock && state.knifeHeld;
+    $('#knife-hud').classList.toggle('hidden', !showKnifeHud);
+    if (showKnifeHud) {
+      $('#kh-plane-seg').classList.toggle('hidden', Boolean(parSl));
+      $('#kh-axial').setAttribute('aria-pressed', String(state.sliceAxis === 'axial'));
+      $('#kh-sagittal').setAttribute('aria-pressed', String(state.sliceAxis === 'sagittal'));
+      $('#kh-hint').innerHTML = parSl
+        ? 'Thin-slice mode · Slide &amp; Cut thinner'
+        : 'Right-click or <b>R</b> to flip';
+    }
+
     if (parSl && state.phase === 'slice') {
-      // In Slice View: the left-panel knife button morphs cleanly into "Cut slice thinner"!
       const canThin = (parSl.hi - parSl.lo) >= 2.0 && !state.thinAnimInFlight;
       $('#btn-commit-slice').disabled = !canThin;
       $('#btn-commit-slice span').textContent = state.thinAnimInFlight ? 'Separating slice…' : 'Cut slice thinner';
@@ -3469,15 +3615,95 @@
   });
   sgiWrap.addEventListener('pointerleave', () => { sgiTag.style.display = 'none'; });
 
-  // Block section quick slice-view & en-face buttons
-  $('#btn-blk-view-slices').onclick = () => setTrayFocusMode(true);
-  $('#btn-blk-view-enface').onclick = () => {
-    state.blockSource = 'enface';
-    setTrayFocusMode(false);
-    state.activeSliceId = null; state.isolatePiece = null;
-    setView('3D');
-    syncAllUI();
+  // Welcome to Virtual Lab intro modal (grays background while user ticks an option)
+  document.querySelectorAll('.wlc-opt').forEach(opt => {
+    opt.onclick = () => {
+      state.onboardingChoice = opt.dataset.choice;
+      document.querySelectorAll('.wlc-opt').forEach(o => o.setAttribute('aria-checked', String(o === opt)));
+      $('#btn-welcome-continue').disabled = false;
+    };
+  });
+  $('#btn-welcome-continue').onclick = () => {
+    $('#welcome-modal').classList.add('hidden');
+    logEvent('welcome_choice', { choice: state.onboardingChoice });
+    // Open Specimen Setup dropdown automatically on the board so user can pick specimen & inspect landmarks before BEGIN
+    $('#setup-body').classList.remove('hidden');
+    $('#btn-toggle-setup').setAttribute('aria-expanded', 'true');
+    smoothReveal($('#setup-body'));
   };
+
+  // Big BEGIN button on main board -> reveals side panels with AffectUI AI-answer text animation!
+  function beginCutUpSession() {
+    if (!state.preBegin) return;
+    state.preBegin = false;
+    document.body.classList.remove('pre-begin');
+    $('#setup-body').classList.add('hidden');
+    $('#btn-toggle-setup').setAttribute('aria-expanded', 'false');
+    $('#landmarks-panel').classList.add('hidden');
+    $('#btn-toggle-landmarks').setAttribute('aria-expanded', 'false');
+    syncAllUI();
+    resize();
+    setTimeout(resize, 120);
+
+    // Trigger AffectUI AI-answer card pop-in + word-by-word blurred text streaming across the newly revealed side panels!
+    const leftCard = $('#panel-ink');
+    const rightCard = $('#checklist-card');
+    if (leftCard) {
+      leftCard.classList.remove('ansc-card-in');
+      void leftCard.offsetWidth;
+      leftCard.classList.add('ansc-card-in');
+      const helpP = leftCard.querySelector('#ink-controls p.help');
+      if (helpP) {
+        const fullTxt = helpP.textContent.trim();
+        streamAffectText(helpP, fullTxt, { speed: 46, status: 'Initializing Ink Bench…' });
+      }
+    }
+    if (rightCard) {
+      rightCard.classList.remove('ansc-card-in');
+      void rightCard.offsetWidth;
+      rightCard.classList.add('ansc-card-in');
+      const chkTitle = $('#chk-title span');
+      if (chkTitle) streamAffectText(chkTitle, chkTitle.textContent.trim(), { speed: 34 });
+      rightCard.querySelectorAll('.chk-row').forEach((row, idx) => {
+        row.classList.add('ansc-card-in');
+        row.style.animationDelay = (90 + idx * 65) + 'ms';
+      });
+    }
+    smoothReveal($('#tray'));
+    logEvent('begin_session', { onboardingChoice: state.onboardingChoice, mode: state.mode, site: state.siteKey });
+    scheduleRender();
+  }
+  $('#btn-begin').onclick = beginCutUpSession;
+
+  // PM40 Knife Dock, Hybrid Plane Switcher HUD, and Keyboard Shortcuts (R to flip plane, Esc to put down)
+  $('#p40-knife-dock').onclick = () => setKnifeHeld(!state.knifeHeld);
+  $('#btn-putdown-knife').onclick = () => setKnifeHeld(false);
+  $('#kh-putdown').onclick = () => setKnifeHeld(false);
+  $('#kh-axial').onclick = () => flipKnifePlane('axial');
+  $('#kh-sagittal').onclick = () => flipKnifePlane('sagittal');
+
+  window.addEventListener('keydown', e => {
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if ((e.key === 'r' || e.key === 'R') && state.knifeHeld && state.phase === 'slice' && !state.parallelSliceId) {
+      e.preventDefault();
+      flipKnifePlane();
+    } else if (e.key === 'Escape') {
+      if (state.knifeHeld) { e.preventDefault(); setKnifeHeld(false); }
+      else if (state.blockPlacing) { e.preventDefault(); armBlockPlacement(false); }
+    }
+  });
+
+  // Big Slice View "+ Add Block" / "✓ Confirm Block" & Cancel controls
+  $('#btn-sv-add-block').onclick = () => {
+    if (!state.parallelSliceId) return;
+    if (!state.blockPlacing) {
+      armBlockPlacement(true);
+    } else {
+      addSliceBlock(true);
+      armBlockPlacement(false);
+    }
+  };
+  $('#btn-sv-cancel-block').onclick = () => armBlockPlacement(false);
 
   $('#mode-learn').onclick = () => { state.sessionMode = 'learn'; state.hintUsed = true; logEvent('mode', { mode: 'learn' }); refreshAllSliceTextures(); syncAllUI(); scheduleRender(); };
   $('#mode-assess').onclick = () => { state.sessionMode = 'assessment'; state.reviewRevealed = false; logEvent('mode', { mode: 'assessment' }); refreshAllSliceTextures(); syncAllUI(); scheduleRender(); };
@@ -3758,7 +3984,10 @@
     const p = state.pendingThickStow;
     state.pendingThickStow = null;
     $('#thick-slice-modal').classList.add('hidden');
-    if (p && p.sliceId) enterParallelSlice(p.sliceId, 'B');
+    if (p && p.sliceId) {
+      enterParallelSlice(p.sliceId, 'B', false);
+      setKnifeHeld(true);
+    }
   };
   $('#btn-tsm-keep').onclick = keepSliceOnBoard;
   $('#btn-tsm-ack').onclick = () => {
@@ -3789,7 +4018,6 @@
   // Face B ↑ / Face A ↓ orientation buttons (left panel 3D View button removed; big bold Return to 3D View sits near specimen!)
   $('#btn-face-b').onclick = () => enterFaceView('B');
   $('#btn-face-a').onclick = () => enterFaceView('A');
-  $('#btn-goto-blocks').onclick = () => setPhase('blocks');
 
   // Block controls + Sakura Inset Cassette Lock
   $('#btn-unlock-cassette').onclick = () => {
@@ -3804,11 +4032,14 @@
     logEvent('cassette_change', { cassetteType: state.cassetteKey });
     updateBlockUI(); scheduleRender();
   };
-  $('#btn-jump-slice').onclick = () => setPhase('slice');
-  $('#btn-blk-face-b').onclick = () => { if (state.activeSliceId) focusSlice(state.activeSliceId, 'B', true); };
-  $('#btn-blk-face-a').onclick = () => { if (state.activeSliceId) focusSlice(state.activeSliceId, 'A', true); };
+  $('#btn-blk-face-b').onclick = () => { if (state.parallelSliceId) enterParallelSlice(state.parallelSliceId, 'B', state.blockPlacing); };
+  $('#btn-blk-face-a').onclick = () => { if (state.parallelSliceId) enterParallelSlice(state.parallelSliceId, 'A', state.blockPlacing); };
   $('#blk-intent').onchange = updateBlockUI;
-  $('#btn-add-block').onclick = () => addSliceBlock(true);
+  $('#btn-add-block').onclick = () => {
+    if (!state.parallelSliceId) return;
+    if (!state.blockPlacing) armBlockPlacement(true);
+    else { addSliceBlock(true); armBlockPlacement(false); }
+  };
   $('#btn-del-block').onclick = removeSelectedBlock;
   $('#btn-popout').onclick = openPopoutTray;
   $('#btn-undo').onclick = performUndo;
@@ -3832,19 +4063,19 @@
   $('#zoom-out').onclick = () => { state.zoom = Math.max(0.5, Math.round((state.zoom - 0.15) * 100) / 100); scheduleRender(); };
   $('#zoom-in').onclick = () => { state.zoom = Math.min(2.5, Math.round((state.zoom + 0.15) * 100) / 100); scheduleRender(); };
 
-  // Pointer orbit, pan, SMART HOVER + SHORT-CLICK piece menu (02 Slice), click-to-ink (01 Ink), click-to-place block (03 Block)
+  // Pointer orbit, pan, right-click P40 plane flip, SMART HOVER + SHORT-CLICK piece menu, click-to-ink, Slice View cassette placement
   let drag = null;
   let lastHoverPickTs = 0;
   const hoverTip = $('#hover-cursor-tip');
   stage.onpointerdown = e => {
-    if (e.target.closest('button, input, select, label') || e.target.closest('#slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets')) return;
+    if (e.target.closest('button, input, select, label') || e.target.closest('#slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets, #p40-knife-dock, #knife-hud, #slice-block-bar, #btn-begin-wrap')) return;
     stage.setPointerCapture(e.pointerId);
-    drag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), yaw0: state.yaw, pitch0: state.pitch, pan0: [...state.pan], isPan: e.shiftKey || e.button === 2, moved: false };
+    drag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), btn: e.button, yaw0: state.yaw, pitch0: state.pitch, pan0: [...state.pan], isPan: e.shiftKey || e.button === 2, moved: false };
   };
   stage.onpointermove = e => {
     const rect = stage.getBoundingClientRect();
-    // Smart Hover on cut specimen pieces in 02 Slice (changes cursor to pointer + subtle highlight!)
-    if (!drag && !state.trayFocusMode && !state.parallelSliceId && !state.boardSlicesActive && !state.stowingInFlight && state.phase === 'slice' && state.boardSegs.length > 1 && state.lastBoardPieces) {
+    // Smart Hover on cut specimen pieces in 02 Slice & Block (changes cursor to pointer + subtle highlight!)
+    if (!drag && !state.preBegin && !state.trayFocusMode && !state.parallelSliceId && !state.boardSlicesActive && !state.stowingInFlight && state.phase === 'slice' && state.boardSegs.length > 1 && state.lastBoardPieces) {
       const now = performance.now();
       if (now - lastHoverPickTs > 45) {
         lastHoverPickTs = now;
@@ -3869,27 +4100,32 @@
       scheduleRender();
     }
 
-    // Show live anatomical hover auto-label in BOTH:
-    //  a) 03 Block cut-face sampling ("Click to position block · <Structure>")
-    //  b) 02 Slice View (Parallel Slice Stage: colour-coded dot + "<Structure> · <Rule>")!
+    // Live hover inside Slice View (02 Slice & Block):
+    //  a) When "+ Add Block" is armed (`state.blockPlacing`): live Sakura cassette cursor follows pointer until locked!
+    //  b) When browsing Slice View: live anatomical auto-labels in Learn mode!
     const parSliceForHover = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
-    if (!drag && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'blocks' && state.blockSource !== 'enface' && getActiveSlice()) {
-      const sl = getActiveSlice();
-      const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, sl, state.draft.face);
-      const inside = uv && uv[0] >= sl.data.uMin && uv[0] <= sl.data.uMax && uv[1] >= sl.data.vMin && uv[1] <= sl.data.vMax;
+    if (!drag && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && state.blockPlacing) {
+      const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, parSliceForHover, state.draft.face);
+      const inside = uv && uv[0] >= parSliceForHover.data.uMin && uv[0] <= parSliceForHover.data.uMax && uv[1] >= parSliceForHover.data.vMin && uv[1] <= parSliceForHover.data.vMax;
       if (inside) {
+        if (!state.blockPosLocked) {
+          state.draft.centreUVmm = [Math.round(uv[0] * 10) / 10, Math.round(uv[1] * 10) / 10];
+          updateBlockUI();
+          scheduleRender();
+        }
         const info = (state.sessionMode === 'learn' || state.reviewRevealed)
-          ? describeSlicePoint(sl.data, uv[0], uv[1], state.inkHexMap) : null;
+          ? describeSlicePoint(parSliceForHover.data, uv[0], uv[1], state.inkHexMap) : null;
+        const actionMsg = state.blockPosLocked ? '<b>Click</b> cassette to confirm (or click elsewhere to move)' : '<b>Click</b> to lock cassette position';
         hoverTip.innerHTML = info
-          ? `<b>Click</b> to position block · <span style="color:#94ffaf">${info.label}</span>`
-          : '<b>Click</b> to position block';
+          ? `${actionMsg} · <span style="color:#94ffaf">${info.label}</span>`
+          : actionMsg;
         hoverTip.style.display = 'block';
         hoverTip.style.left = (e.clientX - rect.left) + 'px';
         hoverTip.style.top = (e.clientY - rect.top) + 'px';
       } else {
         hoverTip.style.display = 'none';
       }
-    } else if (!drag && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && (state.sessionMode === 'learn' || state.reviewRevealed)) {
+    } else if (!drag && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && (state.sessionMode === 'learn' || state.reviewRevealed)) {
       const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, parSliceForHover, state.draft.face);
       const info = uv ? describeSlicePoint(parSliceForHover.data, uv[0], uv[1], state.inkHexMap) : null;
       if (info) {
@@ -3918,13 +4154,47 @@
   };
   stage.onpointerup = e => {
     if (!drag) return;
+    const btn = drag.btn;
     const wasShortClick = !drag.moved && (performance.now() - drag.t0 < 360);
     drag = null;
-    if (!wasShortClick) return;
+    if (!wasShortClick || state.preBegin) return;
+
+    // Hybrid P40 Knife Plane Flip: short right-click while holding P40 knife flips Axial <-> Sagittal (right-drag still pans!)
+    if (btn === 2) {
+      if (state.phase === 'slice' && state.knifeHeld && !state.parallelSliceId && !state.trayFocusMode) {
+        flipKnifePlane();
+      }
+      return;
+    }
+
     const rect = canvas.getBoundingClientRect();
     const cssX = e.clientX - rect.left, cssY = e.clientY - rect.top;
 
-    // 02 Slice: Smart Short-Click on any specimen piece opens its non-overlapping action menu!
+    // 02 Slice & Block (Slice View): Click slice to lock cassette position, or click inside locked cassette to stamp block!
+    if (state.phase === 'slice' && state.parallelSliceId && state.blockPlacing) {
+      const sl = state.slices.find(s => s.id === state.parallelSliceId);
+      if (sl) {
+        const uv = screenToCutFaceUV(cssX, cssY, sl, state.draft.face);
+        if (uv && uv[0] >= sl.data.uMin && uv[0] <= sl.data.uMax && uv[1] >= sl.data.vMin && uv[1] <= sl.data.vMax) {
+          const halfW = state.draft.sizeMm[0] * 0.5, halfH = state.draft.sizeMm[1] * 0.5;
+          const insideLocked = state.blockPosLocked
+            && Math.abs(uv[0] - state.draft.centreUVmm[0]) <= halfW
+            && Math.abs(uv[1] - state.draft.centreUVmm[1]) <= halfH;
+          if (insideLocked) {
+            addSliceBlock(true);
+            armBlockPlacement(false);
+          } else {
+            state.draft.centreUVmm = [Math.round(uv[0] * 10) / 10, Math.round(uv[1] * 10) / 10];
+            state.blockPosLocked = true;
+            updateBlockUI();
+            scheduleRender();
+          }
+        }
+      }
+      return;
+    }
+
+    // 02 Slice & Block (Main board): Smart Short-Click on any cut specimen piece opens its non-overlapping action menu!
     if (state.phase === 'slice' && !state.trayFocusMode && !state.parallelSliceId && !state.boardSlicesActive && !state.stowingInFlight && state.boardSegs.length > 1 && state.lastBoardPieces) {
       const pid = renderer.pickPieceAt(cssX * (state.W / rect.width), cssY * (state.H / rect.height), {
         W: state.W, H: state.H, yaw: state.yaw, pitch: state.pitch,
@@ -3956,17 +4226,6 @@
       }
       return;
     }
-
-    // 03 Block: Click on cut face to position cassette block
-    if (state.phase === 'blocks' && state.blockSource !== 'enface' && getActiveSlice()) {
-      const sl = getActiveSlice();
-      const uv = screenToCutFaceUV(cssX, cssY, sl, state.draft.face);
-      if (uv && uv[0] >= sl.data.uMin && uv[0] <= sl.data.uMax && uv[1] >= sl.data.vMin && uv[1] <= sl.data.vMax) {
-        state.draft.centreUVmm = [Math.round(uv[0] * 10) / 10, Math.round(uv[1] * 10) / 10];
-        updateBlockUI();
-        scheduleRender();
-      }
-    }
   };
   stage.onlostpointercapture = () => { drag = null; };
   stage.oncontextmenu = e => e.preventDefault();
@@ -3985,15 +4244,6 @@
     if (window.innerWidth <= 1060 || e.ctrlKey) return;
     // Never zoom the specimen when scrolling inside stage overlays, slices list, or gallery
     if (e.target.closest('#slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery')) return;
-    // When in 03 Block section with scrollable blocks/tray, scroll the block tray instead of zooming the specimen
-    if (state.phase === 'blocks') {
-      const cards = $('#tray-cards');
-      if (cards.scrollWidth > cards.clientWidth) {
-        e.preventDefault();
-        cards.scrollLeft += (e.deltaY || 0) + (e.deltaX || 0);
-      }
-      return;
-    }
     e.preventDefault();
     if (e.shiftKey) {
       state.gap = Math.max(0, Math.min(100, Math.round(state.gap + Math.sign(e.deltaY) * 6)));
@@ -4004,11 +4254,12 @@
     }
   }, { passive: false });
 
-  // Boot directly on 01 Ink with gentle smooth reveal after splash exits
+  // First-load choreography: Vector "Loading" splash -> Main board 8x8 Bayer dithers in -> "Welcome to Virtual Lab" over grayed board!
   onSplashDoneCb = () => {
-    smoothReveal($('aside.left-rail'));
-    smoothReveal($('#tray'));
-    smoothReveal($('aside.right-rail'));
+    resize();
+    playBoardDitherReveal(() => {
+      $('#welcome-modal').classList.remove('hidden');
+    });
   };
   setupProcedure(true);
   syncTumourSizeUI();

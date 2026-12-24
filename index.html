@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pancreas · Specimen Lab (RCPath G091 Cut-Up Trainer)</title>
+<title>Virtual Lab · Pancreas Cut-Up Simulator (RCPath G091)</title>
 <style>
 *{box-sizing:border-box}
 :root{
@@ -52,6 +52,93 @@ header{height:56px;padding:0 14px;background:var(--panel);border-bottom:1px soli
 .ver-ctrl{border-left:1px solid var(--line);padding-left:10px;text-align:right;line-height:1.25;font-size:11px;white-space:nowrap}
 .ver-ctrl b{display:block;color:var(--ink);font-size:11px}
 .ver-ctrl span{color:var(--muted);font-size:10.5px}
+
+/* PRE-BEGIN ORIENTATION STAGE: Full-bleed specimen board until user clicks BEGIN */
+body.pre-begin main{grid-template-columns:1fr}
+body.pre-begin aside.left-rail,
+body.pre-begin aside.right-rail,
+body.pre-begin #tray,
+body.pre-begin nav.wf-pill{display:none!important}
+body.pre-begin #btn-begin-wrap{display:flex}
+
+/* FIRST-LOAD 8x8 BAYER BOARD DITHER REVEAL OVERLAY */
+#board-dither-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:22;pointer-events:none;image-rendering:pixelated;opacity:0;transition:opacity 240ms ease}
+#board-dither-canvas.active{opacity:1}
+
+/* BIG BEGIN BUTTON ON SPECIMEN BOARD (Pre-begin orientation stage) */
+#btn-begin-wrap{display:none;position:absolute;bottom:52px;left:50%;transform:translateX(-50%);z-index:18;flex-direction:column;align-items:center;gap:10px;pointer-events:auto}
+.begin-hint{background:#061b22e6;border:1px solid #22d3ee55;color:#cffafe;padding:6px 14px;border-radius:999px;font-size:12px;backdrop-filter:blur(8px);box-shadow:0 6px 20px #0006;white-space:nowrap}
+#btn-begin{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:15px 46px;border-radius:999px;border:2px solid #94ffaf;background:linear-gradient(135deg,#0e7a70,#059669);color:#fff;font-size:16px;font-weight:800;letter-spacing:2.4px;text-transform:uppercase;cursor:pointer;box-shadow:0 0 0 1px #94ffaf55,0 0 32px #10b98188,0 14px 36px #0009;transition:transform 260ms cubic-bezier(.22,1,.36,1),box-shadow 260ms ease,filter 200ms ease}
+#btn-begin::before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.35) 50%,transparent 75%);transform:translateX(-120%);transition:transform 650ms ease}
+#btn-begin:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 0 0 2px #bbf7d088,0 0 42px #34d399bb,0 18px 42px #000a;filter:brightness(1.06)}
+#btn-begin:hover::before{transform:translateX(120%)}
+#btn-begin:active{transform:scale(.97)}
+#btn-begin svg{width:19px;height:19px}
+
+/* WELCOME TO VIRTUAL LAB INTRO MODAL (Grays out background while menu is up!) */
+#welcome-modal{position:fixed;inset:0;z-index:85;background:rgba(15,23,28,.74);backdrop-filter:grayscale(92%) blur(4px);-webkit-backdrop-filter:grayscale(92%) blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;animation:smooth-enter 320ms cubic-bezier(.22,1,.36,1) both}
+.welcome-card{width:100%;max-width:460px;background:linear-gradient(165deg,#0c222a,#07161c);border:1.5px solid #22d3ee77;border-radius:16px;padding:24px 24px 22px;color:#ecfeff;box-shadow:0 0 0 1px #22d3ee22,0 0 40px #06b6d438,0 24px 64px #000c}
+.wlc-badge{display:inline-block;font:700 10px/1 ui-monospace,monospace;letter-spacing:1.1px;text-transform:uppercase;color:#94ffaf;background:#0f3a36;border:1px solid #34d39966;border-radius:999px;padding:5px 10px;margin-bottom:10px}
+.welcome-card h1{margin:0 0 6px;font-size:23px;letter-spacing:-.4px;color:#fff}
+.wlc-sub{margin:0 0 16px;font-size:13px;color:#a5c7cc}
+.wlc-options{display:flex;flex-direction:column;gap:9px;margin-bottom:18px}
+.wlc-opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:11px;border:1.5px solid #29515c;background:#0e2a33cc;color:#e6f7f8;cursor:pointer;transition:border-color .16s,background .16s,transform .14s,box-shadow .16s}
+.wlc-opt:hover{border-color:#5eead4;background:#123642;transform:translateY(-1px)}
+.wlc-opt[aria-checked="true"]{border-color:#94ffaf;background:#103e3a;box-shadow:0 0 0 2px #94ffaf33,0 0 18px #10b98133}
+.wlc-check{width:20px;height:20px;border-radius:6px;border:2px solid #5c8a94;background:#07181e;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;font:800 13px/1 Arial,sans-serif;color:#052e2b;transition:all .15s}
+.wlc-opt[aria-checked="true"] .wlc-check{background:#94ffaf;border-color:#94ffaf}
+.wlc-opt[aria-checked="true"] .wlc-check::after{content:"✓"}
+.wlc-copy{display:flex;flex-direction:column;gap:2px}
+.wlc-copy b{font-size:13.5px;color:#fff}
+.wlc-copy span{font-size:11.5px;color:#9cc2c7}
+.wlc-go{width:100%;padding:12px 18px;border-radius:10px;border:0;background:linear-gradient(135deg,#0e7a70,#10b981);color:#fff;font-size:14px;font-weight:700;letter-spacing:.3px;cursor:pointer;box-shadow:0 6px 20px #10b98144;transition:filter .15s,transform .14s,opacity .15s}
+.wlc-go:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+.wlc-go:disabled{opacity:.38;cursor:not-allowed;box-shadow:none}
+
+/* MERGED 02 SLICE & BLOCK DIVIDER */
+.sb-divider{margin-top:11px;padding-top:10px;border-top:1px solid var(--line)}
+
+/* TACTILE PM40 PATHOLOGY KNIFE REST ON SPECIMEN BOARD (Bottom-Right) */
+#p40-knife-dock{position:absolute;bottom:48px;right:14px;z-index:15;display:flex;align-items:center;gap:9px;padding:7px 12px 7px 10px;border-radius:12px;border:1.5px solid #476c75;background:linear-gradient(160deg,#0c242cf2,#07161cf5);color:#e6f7f8;cursor:pointer;backdrop-filter:blur(8px);box-shadow:0 10px 26px #0008,inset 0 1px 0 #ffffff1c;transition:border-color .18s,box-shadow .18s,transform .18s,background .18s}
+#p40-knife-dock:hover{border-color:#5eead4;box-shadow:0 0 18px #14b8a655,0 12px 28px #0009;transform:translateY(-2px)}
+#p40-knife-dock:hover .p40-svg{transform:translateY(-3px) rotate(-3deg)}
+#p40-knife-dock[aria-pressed="true"]{border-color:#fbbf24;background:linear-gradient(160deg,#332009f5,#1c1206f5);box-shadow:0 0 0 1px #fbbf2444,0 0 22px #f59e0b66,0 10px 26px #0008}
+#p40-knife-dock[aria-pressed="true"] .p40-svg{opacity:.32;transform:translateY(-8px) rotate(-7deg) scale(.94);filter:grayscale(.4)}
+.p40-stage{width:92px;height:28px;display:flex;align-items:center;justify-content:center;background:#051115b8;border:1px solid #ffffff16;border-radius:7px;padding:0 4px}
+.p40-svg{width:84px;height:22px;display:block;transition:transform 260ms cubic-bezier(.22,1,.36,1),opacity 220ms ease}
+.p40-meta{display:flex;flex-direction:column;text-align:left;line-height:1.22}
+.p40-meta b{font-size:11.5px;color:#ecfeff;white-space:nowrap}
+.p40-meta span{font-size:10px;color:#8cb9bf;white-space:nowrap}
+#p40-knife-dock[aria-pressed="true"] .p40-meta b{color:#fde68a}
+#p40-knife-dock[aria-pressed="true"] .p40-meta span{color:#fcd34d}
+#stage.tray-focus-mode #p40-knife-dock,
+#stage.tray-focus-mode #knife-hud,
+#stage.tray-focus-mode #slice-block-bar{display:none!important}
+#stage.mode-knife{cursor:crosshair}
+
+/* HYBRID P40 KNIFE PLANE HUD (Top-Center when holding knife) */
+#knife-hud{position:absolute;top:52px;left:50%;transform:translateX(-50%);z-index:14;display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border-radius:999px;background:#071c24f2;border:1.5px solid #fbbf24aa;color:#fef3c7;font-size:11.5px;backdrop-filter:blur(8px);box-shadow:0 0 18px #f59e0b44,0 8px 24px #0007;white-space:nowrap}
+#stage.parallel-mode #knife-hud{top:94px}
+@keyframes kh-flash{0%{box-shadow:0 0 0 3px #fbbf24cc,0 0 28px #f59e0baa}100%{box-shadow:0 0 18px #f59e0b44,0 8px 24px #0007}}
+#knife-hud.flipped{animation:kh-flash 450ms ease-out}
+.kh-badge{font:800 10px/1 ui-monospace,monospace;letter-spacing:.7px;padding:4px 7px;border-radius:999px;background:#f59e0b;color:#1c1205}
+.kh-seg{display:inline-flex;background:#0d2a33;border:1px solid #355f6b;border-radius:999px;padding:2px;gap:2px}
+.kh-seg button{border:0;background:transparent;color:#b8dbe0;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;transition:all .15s}
+.kh-seg button[aria-pressed="true"]{background:#fbbf24;color:#1c1205}
+.kh-hint{font-size:10.5px;color:#cbd5e1;padding:0 2px}
+.kh-drop{border:1px solid #ffffff30;background:#14313b;color:#e2f3f5;border-radius:999px;padding:3px 9px;font-size:10.5px;font-weight:700;cursor:pointer}
+.kh-drop:hover{border-color:#fbbf24;color:#fff}
+
+/* BIG PROMINENT "+ ADD BLOCK" BAR INSIDE SLICE VIEW (Centered cleanly in corridor between Slices tray & P40 Knife rest) */
+#slice-block-bar{position:absolute;bottom:50px;left:45%;transform:translateX(-50%);z-index:16;display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:7px 10px;max-width:380px;pointer-events:auto}
+.sv-blk-hint{flex:1 0 100%;text-align:center;background:#061c22eb;border:1px solid #34d39988;color:#d1fae5;padding:5px 12px;border-radius:999px;font-size:11.5px;font-weight:600;backdrop-filter:blur(6px);box-shadow:0 6px 18px #0007;white-space:nowrap}
+.sv-add-block-btn{display:inline-flex;align-items:center;gap:9px;padding:12px 26px;border-radius:999px;border:2px solid #94ffaf;background:linear-gradient(135deg,#059669,#0e7a70);color:#fff;font-size:14.5px;font-weight:800;letter-spacing:.35px;cursor:pointer;box-shadow:0 0 24px #10b98177,0 10px 28px #0008;transition:transform .16s,filter .16s,box-shadow .16s;white-space:nowrap}
+.sv-add-block-btn:hover{transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 0 32px #34d399aa,0 12px 32px #0009}
+.sv-add-block-btn:active{transform:scale(.97)}
+.sv-add-block-btn.confirm{border-color:#fde68a;background:linear-gradient(135deg,#10b981,#047857);box-shadow:0 0 0 2px #fde68a55,0 0 28px #10b981aa,0 10px 28px #0008}
+.sv-add-block-btn svg{width:18px;height:18px;flex-shrink:0}
+.sv-cancel-btn{border:1.5px solid #94a3b888;background:#0c1e28ee;color:#e2e8f0;border-radius:999px;padding:10px 16px;font-size:12.5px;font-weight:700;cursor:pointer;backdrop-filter:blur(6px)}
+.sv-cancel-btn:hover{border-color:#f87171;color:#fecaca}
 
 /* 3-COLUMN WORKSPACE: LEFT (Setup + Active Tool) | CENTER (Slice Strip + Stage + Tray) | RIGHT (Landmarks + G091 Checklist) */
 main{display:grid;grid-template-columns:305px 1fr 295px;height:calc(100dvh - 56px);overflow:hidden}
@@ -201,10 +288,12 @@ section.center-stage{display:flex;flex-direction:column;min-width:0;min-height:0
 #stage-setup-wrap{left:12px}
 #stage-landmarks-wrap{right:12px;display:flex;flex-direction:column;align-items:flex-end}
 
-/* SPECIMEN SETUP — ELECTRIC CYAN / TEAL GLOW */
-.stage-pill{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#073342f5,#0a2030f5);color:#ecfeff;border:1.5px solid #22d3ee;border-radius:9px;padding:6px 11px;font-size:12px;font-weight:700;letter-spacing:.15px;cursor:pointer;backdrop-filter:blur(8px);box-shadow:0 0 0 1px #22d3ee44,0 0 16px #06b6d466,0 5px 14px #0006;transition:box-shadow .18s,border-color .18s,transform .15s}
+/* SPECIMEN SETUP — ELECTRIC CYAN / TEAL GLOW + SHINY SHIMMER TEXT */
+.stage-pill{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#073342f5,#0a2030f5);color:#7dd3fc;border:1.5px solid #22d3ee;border-radius:9px;padding:6px 11px;font-size:12px;font-weight:700;letter-spacing:.2px;cursor:pointer;backdrop-filter:blur(8px);box-shadow:0 0 0 1px #22d3ee44,0 0 16px #06b6d466,0 5px 14px #0006;transition:box-shadow .18s,border-color .18s,transform .15s}
 .stage-pill:hover{border-color:#67e8f9;background:linear-gradient(135deg,#094456f8,#0c2b3ef8);box-shadow:0 0 0 1px #67e8f966,0 0 22px #22d3ee99,0 6px 16px #0007;transform:translateY(-1px)}
 .stage-pill svg{width:15px;height:15px;color:#38bdf8;filter:drop-shadow(0 0 5px #22d3eeaa);flex-shrink:0}
+#btn-toggle-setup .ansc-shimmer{color:#7dd3fc}
+#btn-toggle-setup .ansc-shimmer::after{background:linear-gradient(90deg,transparent 30%,rgba(255,255,255,.98) 50%,transparent 70%) 100% 0/260% 100% no-repeat;-webkit-background-clip:text;background-clip:text;animation:ui-ansc-sweep 2.1s linear infinite}
 
 /* ORIENTATION LANDMARKS — BOLD AMBER / GOLD GLOW */
 .stage-pill-split{display:inline-flex;align-items:center;background:linear-gradient(135deg,#3b2307f5,#231507f5);color:#fef3c7;border:1.5px solid #fbbf24;border-radius:9px;backdrop-filter:blur(8px);box-shadow:0 0 0 1px #fbbf2444,0 0 16px #f59e0b66,0 5px 14px #0006;overflow:hidden;transition:box-shadow .18s,border-color .18s,transform .15s}
@@ -419,7 +508,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 
 </style>
 </head>
-<body>
+<body class="pre-begin">
 <div id="boot-loader" role="status" aria-label="Loading Pancreatic Specimen Lab">
   <canvas id="loader-gl"></canvas>
   <div id="loader-lbl-0" class="loader-lbl"></div>
@@ -439,10 +528,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
       <rect width="32" height="32" rx="8" fill="#0e7a70"/>
       <path d="M5 12L16 6 27 12 16 18Z M5 16L16 22 27 16 M5 20L16 26 27 20" stroke="#c1f4e0" fill="none" stroke-width="1.7"/>
     </svg>
-    <b>Specimen lab</b>
+    <b>Virtual Lab</b>
   </div>
 
-  <!-- 3-STEP CLINICAL CUT-UP WORKFLOW (Hover.dev Dot Expand Buttons) -->
+  <!-- 2-STEP CLINICAL CUT-UP WORKFLOW (Hover.dev Dot Expand Buttons: 01 Ink → 02 Slice & Block) -->
   <nav class="wf-pill" role="tablist" aria-label="Cut-up workflow">
     <button class="dot-expand-btn" role="tab" id="tab-ink" data-phase="ink" aria-selected="true" type="button">
       <span class="dot-expand-btn__dot" aria-hidden="true">
@@ -455,19 +544,12 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
       <span class="dot-expand-btn__dot" aria-hidden="true">
         <svg class="dot-expand-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 4.5L9 15l-5 5 5-5 10.5-10.5z"/><path d="M14 10l2 2"/></svg>
       </span>
-      <span>02 Slice</span>
-    </button>
-    <span class="wf-arrow" aria-hidden="true">→</span>
-    <button class="dot-expand-btn" role="tab" id="tab-blocks" data-phase="blocks" aria-selected="false" type="button">
-      <span class="dot-expand-btn__dot" aria-hidden="true">
-        <svg class="dot-expand-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 12h10M7 15h6"/></svg>
-      </span>
-      <span>03 Block</span>
+      <span>02 Slice &amp; Block</span>
     </button>
   </nav>
 
   <div class="hdr-right">
-    <a id="feedback-pill" href="mailto:drjaredkok@gmail.com?subject=Pancreas%20Specimen%20Lab%20Feedback" title="Send feedback to Dr Jared Kok">Feedback: <b>drjaredkok@gmail.com</b></a>
+    <a id="feedback-pill" href="mailto:drjaredkok@gmail.com?subject=Virtual%20Lab%20Pancreas%20Feedback" title="Send feedback to Dr Jared Kok">Feedback: <b>drjaredkok@gmail.com</b></a>
     <div class="mode-switch" role="group" aria-label="Training mode">
       <button id="mode-learn" aria-pressed="true" type="button">Learn</button>
       <button id="mode-assess" aria-pressed="false" type="button">Assessment</button>
@@ -475,7 +557,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
     <button id="btn-reset" class="btn sm" type="button" title="Reset specimen, ink, slices, and blocks">↺ Reset</button>
     <div class="ver-ctrl" title="Unvalidated schematic training prototype — no clinical or competency decisions">
       <b>RCPath G091 (Oct 2019 · TNM 9)</b>
-      <span>Updated 23 Dec 2026 · Schematic v0.3</span>
+      <span>Updated 24 Dec 2026 · Schematic v0.4</span>
     </div>
   </div>
 </header>
@@ -512,17 +594,17 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
       </div>
 
       <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
-        <button id="btn-proceed-slice" class="btn primary" style="width:100%" type="button">Proceed to 02 Slice →</button>
+        <button id="btn-proceed-slice" class="btn primary" style="width:100%" type="button">Proceed to 02 Slice &amp; Block →</button>
         <p class="help">You can return to <b>01 Ink</b> anytime—updated ink colours immediately update cut-face rims.</p>
       </div>
     </div>
 
-    <!-- ACTIVE TOOL 02: SERIAL / BREAD SLICING -->
+    <!-- ACTIVE TOOL 02: MERGED SLICE & BLOCK (P40 KNIFE + EN-FACE + SLICE VIEW CASSETTE SAMPLING) -->
     <div id="panel-slice" class="panel-card hidden" role="tabpanel" aria-labelledby="tab-slice">
       <div class="card-head">
         <div class="cap">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19.5 4.5L9 15l-5 5 5-5 10.5-10.5z"/><path d="M14 10l2 2"/></svg>
-          02 · Serial / Bread Slicing
+          02 · Slice &amp; Block
         </div>
       </div>
 
@@ -532,31 +614,37 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
       </div>
 
       <div id="slice-controls">
-        <label for="slice-axis">Dissection plane (G091 §4)
-          <select id="slice-axis">
-            <option value="axial" selected>Axial bread-slicing (Head · ⊥ duodenum)</option>
-            <option value="sagittal">Sagittal slicing (Body / Tail)</option>
-          </select>
-        </label>
-
-        <label class="row" for="slice-pos"><span id="slice-pos-label">Cut plane position</span> <output class="right" id="slice-pos-out">Y = +6.0 mm</output></label>
-        <input id="slice-pos" type="range" min="-22" max="20" step="0.5" value="6" aria-label="Slice plane position">
-
-        <div class="row" style="margin-top:8px">
-          <button id="btn-commit-slice" class="rounded-slide-btn" style="flex:1" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 4.5L9 15l-5 5 5-5 10.5-10.5z"/><path d="M14 10l2 2"/></svg>
-            <span>Commit knife cut</span>
-          </button>
-          <button id="btn-auto-bread" class="btn sm" type="button" title="Generate 8 sequential axial slices per RCPath G091 Fig 1">Auto 8-slice</button>
+        <!-- P40 KNIFE REST PROMPT (Visible when P40 knife is not picked up yet) -->
+        <div id="knife-rest-note" class="callout info" style="margin-top:0">
+          <b>Pick up the PM40 knife</b> from the bottom-right of the specimen board to reveal the cutting plane (right-click or press <b>R</b> to flip plane). Click any <b>✂</b> ring on the specimen ends to shave en-face margins.
         </div>
 
-        <!-- FACE A / FACE B ORIENTATION -->
-        <div style="margin-top:9px">
-          <div class="cap" style="margin-bottom:5px;font-size:10px">Face Orientation</div>
-          <div class="row">
-            <button id="btn-face-b" class="btn sm" style="flex:1" type="button">Face B ↑</button>
-            <button id="btn-face-a" class="btn sm" style="flex:1" type="button">Face A ↓</button>
+        <!-- LIVE P40 KNIFE PLANE CONTROLS (Revealed only when P40 knife is picked up!) -->
+        <div id="knife-active-controls" class="hidden">
+          <label for="slice-axis">Dissection plane (Right-click or R to flip)
+            <select id="slice-axis">
+              <option value="axial" selected>Axial bread-slicing (Head · ⊥ duodenum)</option>
+              <option value="sagittal">Sagittal slicing (Body / Tail)</option>
+            </select>
+          </label>
+
+          <label class="row" for="slice-pos"><span id="slice-pos-label">Cut plane position</span> <output class="right" id="slice-pos-out">Y = +6.0 mm</output></label>
+          <input id="slice-pos" type="range" min="-22" max="20" step="0.5" value="6" aria-label="Slice plane position">
+
+          <div class="row" style="margin-top:8px">
+            <button id="btn-commit-slice" class="rounded-slide-btn" style="flex:1" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 4.5L9 15l-5 5 5-5 10.5-10.5z"/><path d="M14 10l2 2"/></svg>
+              <span>Commit knife cut</span>
+            </button>
+            <button id="btn-putdown-knife" class="btn sm" type="button" title="Put P40 knife back on rest (Esc)">Put down</button>
           </div>
+        </div>
+
+        <!-- QUICK BENCH ACTIONS (Auto 8-slice + Face A/B) -->
+        <div class="row" style="margin-top:8px">
+          <button id="btn-auto-bread" class="btn sm" style="flex:1" type="button" title="Generate 8 sequential axial slices per RCPath G091 Fig 1">Auto 8-slice</button>
+          <button id="btn-face-b" class="btn sm" type="button">Face B ↑</button>
+          <button id="btn-face-a" class="btn sm" type="button">Face A ↓</button>
         </div>
 
         <div id="slice-inspect-box" class="inspect-subpanel hidden">
@@ -567,112 +655,90 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
           <p class="help" id="inspect-sub-hint" style="margin:2px 0 0">Slice held on the cut plane. Choose <b>Inspect</b> or <b>Move to tray</b> on the cut plane to unlock the next serial cut.</p>
         </div>
 
-        <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
-          <button id="btn-goto-blocks" class="btn primary" style="width:100%" type="button">Proceed to 03 Block Sampling →</button>
-          <p class="help">Single-knife bread-slicing: the <b>1st cut</b> splits the specimen (no slice yet); each <b>next cut</b> liberates a bread-slice between planes. Paper-thin slivers &lt; 1 mm clear automatically.</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- ACTIVE TOOL 03: CASSETTE BLOCK SAMPLING -->
-    <div id="panel-blocks" class="panel-card hidden" role="tabpanel" aria-labelledby="tab-blocks">
-      <div class="card-head">
-        <div class="cap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 12h10M7 15h6"/></svg>
-          03 · Block Sampling
-        </div>
-      </div>
-
-      <!-- CASSETTE TYPE SELECTOR (Sakura Inset locked default) -->
-      <div style="background:#f5f9f8;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:9px">
-        <div class="row" style="margin-bottom:4px">
-          <label for="sel-cassette" style="margin:0;font-size:11.5px">Cassette type</label>
-          <button id="btn-unlock-cassette" class="btn sm right" type="button" style="padding:2px 7px;font-size:10.5px">🔒 Locked (Change)</button>
-        </div>
-        <select id="sel-cassette" disabled style="margin:0;font-size:12px">
-          <option value="sakura_inset" selected>Sakura Inset Cassette (25 × 20 × 3 mm · Default)</option>
-          <option value="standard">Standard Biopsy Cassette (24 × 18 × 3 mm)</option>
-          <option value="megablock">Megablock / Super-Cassette (50 × 40 × 4 mm)</option>
-        </select>
-      </div>
-
-      <div class="row" style="gap:6px;margin-bottom:8px">
-        <button id="btn-blk-view-slices" class="btn sm" style="flex:1" type="button">View all slices</button>
-        <button id="btn-blk-view-enface" class="btn sm" style="flex:1" type="button">En-face (A1–A4)</button>
-      </div>
-
-      <!-- SUB-VIEW A: EN-FACE TRANSECTION MARGINS (A1-A4) -->
-      <div id="block-enface-ui">
-        <div class="callout info" style="margin-top:0">
-          <b>En-face transection margins (A1–A4):</b> Sample surgical ends en face. Click a margin below to focus the end and add its en-face cassette.
-        </div>
-        <div id="enface-list" class="enface-grid"></div>
-        <div id="enface-assess-rationale" class="hidden" style="margin-top:6px">
-          <label for="ef-rationale">Brief rationale (Assessment only)
-            <textarea id="ef-rationale" placeholder="State why this en-face transection margin is required..."></textarea>
-          </label>
-        </div>
-      </div>
-
-      <!-- SUB-VIEW B: SERIAL SLICE PERPENDICULAR BLOCKS (B-G) -->
-      <div id="block-slice-ui" class="hidden">
-        <div id="blocks-need-slice" class="callout warn hidden">
-          No serial slices committed yet. Commit axial slices in <b>02 Slice</b>, or select <b>En-face (A1–A4)</b> above.
-          <div style="margin-top:6px"><button id="btn-jump-slice" class="btn sm primary" type="button">Go to 02 Slice</button></div>
-        </div>
-
-        <div id="blocks-slice-controls">
-          <div class="row" style="margin-bottom:6px">
-            <button id="btn-blk-face-b" class="btn sm" style="flex:1" type="button">Snap Face B ↑</button>
-            <button id="btn-blk-face-a" class="btn sm" style="flex:1" type="button">Snap Face A ↓</button>
+        <!-- CASSETTE & BLOCK SAMPLING SECTION (Integrated into 02 Slice & Block) -->
+        <div class="sb-divider">
+          <div class="cap" style="margin-bottom:6px;font-size:10px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 12h10M7 15h6"/></svg>
+            Cassette &amp; Block Sampling
           </div>
 
-          <!-- LEARN MODE: Auto-label & live detected structures (NO Tissue/Void!) -->
-          <div id="learn-block-card" class="callout ok" style="margin-top:7px">
-            <div style="font-weight:700" id="learn-auto-title">Auto-label: D1 · Tumour to posterior margin</div>
-            <div style="font-size:11px;margin-top:2px" id="learn-auto-structs">Structures: —</div>
-          </div>
-
-          <!-- ASSESSMENT MODE: Blind target picker + Brief rationale ONLY in Assessment -->
-          <div id="assess-block-card" class="hidden" style="margin-top:7px">
-            <div class="callout warn" style="margin-top:0">
-              <b>Assessment mode:</b> Contents hidden on hover. Select your intended target and enter a brief rationale.
+          <div style="background:#f5f9f8;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:8px">
+            <div class="row" style="margin-bottom:4px">
+              <label for="sel-cassette" style="margin:0;font-size:11.5px">Cassette type</label>
+              <button id="btn-unlock-cassette" class="btn sm right" type="button" style="padding:2px 7px;font-size:10.5px">🔒 Locked (Change)</button>
             </div>
-            <label for="blk-intent">Intended target / block group (required)
-              <select id="blk-intent">
-                <option value="B|Tumour to SMA margin (uncinate)">B — SMA margin (uncinate, perpendicular)</option>
-                <option value="C|Tumour to SMV margin (vascular groove)">C — SMV margin (vascular groove, perpendicular)</option>
-                <option value="D|Tumour to posterior margin" selected>D — Posterior margin (perpendicular)</option>
-                <option value="E|Tumour to anterior surface">E — Anterior free surface (breach rule)</option>
-                <option value="F1|Representative tumour centre">F1–F2 — Representative tumour centre</option>
-                <option value="F3|Infiltrating tumour edge">F3–F4 — Infiltrating tumour edge / PNI</option>
-                <option value="F5|Tumour with adjacent pancreas">F5 — Tumour with adjacent pancreas</option>
-                <option value="F7|Tumour with duodenal wall">F7 — Tumour with duodenal wall</option>
-                <option value="F8|Tumour with ampulla">F8 — Tumour with ampulla</option>
-                <option value="F9|Tumour with CBD">F9 — Tumour with CBD</option>
-                <option value="F10|Tumour with main pancreatic duct">F10 — Tumour with main pancreatic duct</option>
-                <option value="G1|Ampulla of Vater (background)">G1 — Ampulla of Vater</option>
-                <option value="G2|Common bile duct (background)">G2 — Common bile duct</option>
-                <option value="G3|Background pancreatic parenchyma">G3 — Background pancreas away from tumour</option>
-                <option value="G4|Main pancreatic duct (background)">G4 — Main pancreatic duct</option>
-              </select>
-            </label>
-            <label for="blk-rationale">Brief rationale (Assessment only)
-              <textarea id="blk-rationale" placeholder="e.g. Perpendicular block demonstrating closest tumour-to-posterior ink relationship."></textarea>
-            </label>
+            <select id="sel-cassette" disabled style="margin:0;font-size:12px">
+              <option value="sakura_inset" selected>Sakura Inset Cassette (25 × 20 × 3 mm · Default)</option>
+              <option value="standard">Standard Biopsy Cassette (24 × 18 × 3 mm)</option>
+              <option value="megablock">Megablock / Super-Cassette (50 × 40 × 4 mm)</option>
+            </select>
           </div>
 
-          <div id="blk-warnings"></div>
+          <!-- SLICE VIEW LIVE BLOCK PANEL (Shown when inspecting a slice in Slice View!) -->
+          <div id="blocks-slice-controls" class="hidden">
+            <div class="row" style="margin-bottom:6px">
+              <button id="btn-blk-face-b" class="btn sm" style="flex:1" type="button">Snap Face B ↑</button>
+              <button id="btn-blk-face-a" class="btn sm" style="flex:1" type="button">Snap Face A ↓</button>
+            </div>
 
-          <div class="row" style="margin-top:8px">
-            <button id="btn-add-block" class="btn primary" style="flex:1" type="button">+ Add block (<span id="next-cid">A1</span>)</button>
-            <button id="btn-del-block" class="btn danger sm hidden" type="button">Remove</button>
+            <!-- LEARN MODE: Auto-label & live detected structures -->
+            <div id="learn-block-card" class="callout ok" style="margin-top:6px">
+              <div style="font-weight:700" id="learn-auto-title">Auto-label: A1 · Tumour to posterior margin</div>
+              <div style="font-size:11px;margin-top:2px" id="learn-auto-structs">Structures: —</div>
+            </div>
+
+            <!-- ASSESSMENT MODE: Blind target picker + Brief rationale ONLY in Assessment -->
+            <div id="assess-block-card" class="hidden" style="margin-top:6px">
+              <div class="callout warn" style="margin-top:0">
+                <b>Assessment mode:</b> Contents hidden on hover. Select your intended target and enter a brief rationale.
+              </div>
+              <label for="blk-intent">Intended target / block group (required)
+                <select id="blk-intent">
+                  <option value="B|Tumour to SMA margin (uncinate)">B — SMA margin (uncinate, perpendicular)</option>
+                  <option value="C|Tumour to SMV margin (vascular groove)">C — SMV margin (vascular groove, perpendicular)</option>
+                  <option value="D|Tumour to posterior margin" selected>D — Posterior margin (perpendicular)</option>
+                  <option value="E|Tumour to anterior surface">E — Anterior free surface (breach rule)</option>
+                  <option value="F1|Representative tumour centre">F1–F2 — Representative tumour centre</option>
+                  <option value="F3|Infiltrating tumour edge">F3–F4 — Infiltrating tumour edge / PNI</option>
+                  <option value="F5|Tumour with adjacent pancreas">F5 — Tumour with adjacent pancreas</option>
+                  <option value="F7|Tumour with duodenal wall">F7 — Tumour with duodenal wall</option>
+                  <option value="F8|Tumour with ampulla">F8 — Tumour with ampulla</option>
+                  <option value="F9|Tumour with CBD">F9 — Tumour with CBD</option>
+                  <option value="F10|Tumour with main pancreatic duct">F10 — Tumour with main pancreatic duct</option>
+                  <option value="G1|Ampulla of Vater (background)">G1 — Ampulla of Vater</option>
+                  <option value="G2|Common bile duct (background)">G2 — Common bile duct</option>
+                  <option value="G3|Background pancreatic parenchyma">G3 — Background pancreas away from tumour</option>
+                  <option value="G4|Main pancreatic duct (background)">G4 — Main pancreatic duct</option>
+                </select>
+              </label>
+              <label for="blk-rationale">Brief rationale (Assessment only)
+                <textarea id="blk-rationale" placeholder="e.g. Perpendicular block demonstrating closest tumour-to-posterior ink relationship."></textarea>
+              </label>
+            </div>
+
+            <div id="blk-warnings"></div>
+
+            <div class="row" style="margin-top:7px">
+              <button id="btn-add-block" class="btn primary" style="flex:1" type="button">+ Add block (<span id="next-cid">A1</span>)</button>
+              <button id="btn-del-block" class="btn danger sm hidden" type="button">Remove</button>
+            </div>
           </div>
+
+          <!-- EN-FACE TRANSECTION MARGINS QUICK STRIP (Collapsible, complements 3D ✂ shave rings!) -->
+          <details id="enface-details" style="margin-top:8px">
+            <summary style="cursor:pointer;font-weight:700;font-size:11.5px;color:var(--teal-dark);padding:4px 0">En-face transection margins (A1–A4)</summary>
+            <div id="enface-list" class="enface-grid"></div>
+            <div id="enface-assess-rationale" class="hidden" style="margin-top:6px">
+              <label for="ef-rationale">Brief rationale (Assessment only)
+                <textarea id="ef-rationale" placeholder="State why this en-face transection margin is required..."></textarea>
+              </label>
+            </div>
+          </details>
         </div>
-      </div>
 
-      <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
-        <button id="btn-open-review" class="btn primary" style="width:100%" type="button">Review G091 &amp; Bench Reminder Card</button>
+        <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
+          <button id="btn-open-review" class="btn primary" style="width:100%" type="button">Review G091 &amp; Bench Reminder Card</button>
+        </div>
       </div>
     </div>
   </aside>
@@ -681,17 +747,18 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
   <section class="center-stage" aria-label="Dissection stage and trays">
     <div id="stage">
       <canvas id="gl"></canvas>
+      <canvas id="board-dither-canvas" aria-hidden="true"></canvas>
       <svg id="pin-leaders" aria-hidden="true"></svg>
       <svg id="pop-leader" aria-hidden="true"></svg>
       <div id="pins"></div>
       <div id="shave-targets" aria-label="Direct 3D en-face margin shave targets"></div>
       <nav class="cam-nav" id="cam-nav" aria-label="Camera views"></nav>
 
-      <!-- SPECIMEN SETUP DROPDOWN ON THE SAME VISUAL WINDOW AS THE SPECIMEN/TRAY -->
+      <!-- SPECIMEN SETUP DROPDOWN ON THE SAME VISUAL WINDOW AS THE SPECIMEN/TRAY (SHINY SHIMMER TEXT!) -->
       <div id="stage-setup-wrap" class="stage-dd">
         <button id="btn-toggle-setup" class="stage-pill" type="button" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/><circle cx="12" cy="12" r="2.2"/></svg>
-          <span>Specimen Setup</span>
+          <span class="ansc-shimmer" data-text="Specimen Setup">Specimen Setup</span>
           <span aria-hidden="true">▾</span>
         </button>
         <div id="setup-body" class="stage-dd-panel hidden">
@@ -796,6 +863,73 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
         <button id="btn-exit-parallel" class="par-exit-btn" type="button">← Exit slice view</button>
       </div>
 
+      <!-- HYBRID P40 KNIFE PLANE HUD (Visible when PM40 knife is held!) -->
+      <div id="knife-hud" class="hidden" role="region" aria-label="P40 knife plane controls">
+        <span class="kh-badge">PM40</span>
+        <div id="kh-plane-seg" class="kh-seg" role="group" aria-label="Cutting plane">
+          <button id="kh-axial" type="button" aria-pressed="true">Axial (⊥ Duod.)</button>
+          <button id="kh-sagittal" type="button" aria-pressed="false">Sagittal</button>
+        </div>
+        <span id="kh-hint" class="kh-hint">Right-click or <b>R</b> to flip</span>
+        <button id="kh-putdown" class="kh-drop" type="button" title="Put P40 knife back on rest">Put down (Esc)</button>
+      </div>
+
+      <!-- BIG PROMINENT "+ ADD BLOCK" BAR INSIDE SLICE VIEW -->
+      <div id="slice-block-bar" class="hidden" role="region" aria-label="Slice view block sampling">
+        <span id="sv-blk-hint" class="sv-blk-hint hidden">Click on slice to position cassette</span>
+        <button id="btn-sv-add-block" class="sv-add-block-btn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 9v6M9 12h6"/></svg>
+          <span id="sv-add-block-txt">+ Add Block (A1)</span>
+        </button>
+        <button id="btn-sv-cancel-block" class="sv-cancel-btn hidden" type="button">Cancel (Esc)</button>
+      </div>
+
+      <!-- MAGNETIC BENCH KNIFE REST: TACTILE PM40 PATHOLOGY TRIMMING KNIFE (Bottom-Right of Board) -->
+      <button id="p40-knife-dock" class="hidden" type="button" aria-pressed="false" title="Click to pick up PM40 macro-trimming knife">
+        <div class="p40-stage">
+          <svg class="p40-svg" viewBox="0 0 184 44" aria-hidden="true">
+            <defs>
+              <linearGradient id="p40Blade" x1="0" y1="0" x2="1" y2="0.2">
+                <stop offset="0%" stop-color="#e2e8f0"/>
+                <stop offset="45%" stop-color="#f8fafc"/>
+                <stop offset="75%" stop-color="#cbd5e1"/>
+                <stop offset="100%" stop-color="#94a3b8"/>
+              </linearGradient>
+              <linearGradient id="p40Handle" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#64748b"/>
+                <stop offset="45%" stop-color="#334155"/>
+                <stop offset="100%" stop-color="#0f172a"/>
+              </linearGradient>
+            </defs>
+            <!-- Long stainless PM40 trimming blade -->
+            <path d="M8 21 L106 16 L108 28 L16 29 C11 29 8 25 8 21 Z" fill="url(#p40Blade)" stroke="#475569" stroke-width="1"/>
+            <line x1="12" y1="26.5" x2="105" y2="25.8" stroke="#ffffffcc" stroke-width="1.2"/>
+            <!-- Blade clamp collar -->
+            <rect x="103" y="14" width="14" height="16" rx="2" fill="#94a3b8" stroke="#334155" stroke-width="1"/>
+            <circle cx="110" cy="22" r="2.2" fill="#1e293b"/>
+            <!-- Ergonomic ribbed PM40 metal handle -->
+            <rect x="116" y="13" width="60" height="18" rx="7" fill="url(#p40Handle)" stroke="#94a3b8" stroke-width="1"/>
+            <line x1="126" y1="16" x2="126" y2="28" stroke="#94a3b855" stroke-width="1.5"/>
+            <line x1="131" y1="16" x2="131" y2="28" stroke="#94a3b855" stroke-width="1.5"/>
+            <line x1="136" y1="16" x2="136" y2="28" stroke="#94a3b855" stroke-width="1.5"/>
+            <text x="155" y="25" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700" letter-spacing="0.8">PM40</text>
+          </svg>
+        </div>
+        <div class="p40-meta">
+          <b id="p40-dock-title">Pick up P40 Knife</b>
+          <span id="p40-dock-sub">Macro-trimming blade</span>
+        </div>
+      </button>
+
+      <!-- PRE-BEGIN ORIENTATION CTA ON THE MAIN BOARD -->
+      <div id="btn-begin-wrap">
+        <div class="begin-hint">Choose <b>Specimen Setup</b> &amp; inspect <b>Landmarks</b> above, then start your cut-up</div>
+        <button id="btn-begin" type="button">
+          <span>BEGIN</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+
       <!-- BIG BOLD RETURN TO 3D VIEW BUTTON NEAR SPECIMEN (ACTIVE IN FACE A / FACE B VIEW) -->
       <button id="btn-return-3d" class="hidden" type="button">← Return to 3D View</button>
 
@@ -861,6 +995,39 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
     </div>
   </aside>
 </main>
+
+<!-- WELCOME TO VIRTUAL LAB INTRO MODAL (Grays out board behind menu while ticking) -->
+<div id="welcome-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="wlc-title">
+  <div class="welcome-card">
+    <div class="wlc-badge">RCPath G091 · HPB Cut-Up Simulator</div>
+    <h1 id="wlc-title">Welcome to Virtual Lab</h1>
+    <p class="wlc-sub">Select how you would like to start your session:</p>
+    <div class="wlc-options" role="radiogroup" aria-label="Virtual Lab onboarding mode">
+      <button type="button" class="wlc-opt" data-choice="tutorial" role="radio" aria-checked="false">
+        <span class="wlc-check" aria-hidden="true"></span>
+        <span class="wlc-copy">
+          <b>It's my first time</b>
+          <span>Turn on the tutorial</span>
+        </span>
+      </button>
+      <button type="button" class="wlc-opt" data-choice="education" role="radio" aria-checked="false">
+        <span class="wlc-check" aria-hidden="true"></span>
+        <span class="wlc-copy">
+          <b>I want the full educational experience</b>
+          <span>Education mode turned on</span>
+        </span>
+      </button>
+      <button type="button" class="wlc-opt" data-choice="explore" role="radio" aria-checked="false">
+        <span class="wlc-check" aria-hidden="true"></span>
+        <span class="wlc-copy">
+          <b>I'm just exploring</b>
+          <span>No tutorial or education mode</span>
+        </span>
+      </button>
+    </div>
+    <button id="btn-welcome-continue" class="wlc-go" type="button" disabled>Continue to Specimen Board →</button>
+  </div>
+</div>
 
 <!-- RCPATH G091 WRONG-PLANE EN-FACE WARNING MODAL -->
 <div id="enface-warn-modal" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="efw-title" aria-describedby="efw-msg">
@@ -3007,7 +3174,12 @@ function createWebGL2Renderer(canvas, meshes) {
   const state = {
     mode: 1, // 1 = Classical Whipple
     sessionMode: 'learn', // 'learn' | 'assessment'
-    phase: 'ink', // 'ink' | 'slice' | 'blocks'
+    phase: 'ink', // 'ink' | 'slice' (02 Slice & Block unified)
+    preBegin: true, // Hide side panels until user picks Specimen Setup / Landmarks & clicks BEGIN
+    onboardingChoice: null, // 'tutorial' | 'education' | 'explore'
+    knifeHeld: false, // PM40 pathology knife picked up from magnetic rest
+    blockPlacing: false, // Big "+ Add Block" cassette placement active inside Slice View
+    blockPosLocked: false, // True once user clicks slice to lock cassette position before Confirm
     siteKey: 'Pancreatic head',
     tumourSizeMm: 22, // 10–46 mm (pT1 <=20, pT2 21–40, pT3 >40)
     gap: 0,
@@ -3165,7 +3337,90 @@ function createWebGL2Renderer(canvas, meshes) {
     activeStreams.set(el, timer);
   }
 
-  // Gentle smooth CSS entrance transition (replaces dithering)
+  // First-load 8x8 Bayer Ordered-Dither Dissolve of the main specimen board
+  function playBoardDitherReveal(onComplete) {
+    const dCanvas = $('#board-dither-canvas');
+    if (!dCanvas) { if (onComplete) onComplete(); return; }
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) { if (onComplete) onComplete(); return; }
+
+    const rect = stage.getBoundingClientRect();
+    const cell = 3; // crisp 3px pixel cells
+    const bw = Math.max(48, Math.ceil(rect.width / cell));
+    const bh = Math.max(36, Math.ceil(rect.height / cell));
+    dCanvas.width = bw;
+    dCanvas.height = bh;
+    const ctx = dCanvas.getContext('2d');
+    if (!ctx) { if (onComplete) onComplete(); return; }
+
+    // Classic 8x8 Bayer matrix (normalized 0..63/64)
+    const B8 = [
+       0, 32,  8, 40,  2, 34, 10, 42,
+      48, 16, 56, 24, 50, 18, 58, 26,
+      12, 44,  4, 36, 14, 46,  6, 38,
+      60, 28, 52, 20, 62, 30, 54, 22,
+       3, 35, 11, 43,  1, 33,  9, 41,
+      51, 19, 59, 27, 49, 17, 57, 25,
+      15, 47,  7, 39, 13, 45,  5, 37,
+      63, 31, 55, 23, 61, 29, 53, 21,
+    ];
+    const img = ctx.createImageData(bw, bh);
+    const data = img.data;
+    dCanvas.classList.add('active');
+
+    const dur = 1050;
+    const t0 = performance.now();
+    let cbFired = false;
+
+    function tick(now) {
+      const p = Math.min(1, (now - t0) / dur);
+      const ease = 1 - Math.pow(1 - p, 2.2);
+      // Sweep dissolve threshold from 0 (solid dither field) -> 1.18 (100% clear live 3D board!)
+      const thresh = ease * 1.18;
+
+      for (let y = 0; y < bh; y++) {
+        const yOff = (y & 7) << 3;
+        const ny = (y / bh) - 0.5;
+        for (let x = 0; x < bw; x++) {
+          const idx = (y * bw + x) << 2;
+          const bayer = B8[yOff + (x & 7)] / 64;
+          // Radial centre-out bias so specimen reveals from the centre outward through Bayer pixels!
+          const nx = (x / bw) - 0.5;
+          const rad = Math.hypot(nx, ny) * 0.42;
+          const v = bayer * 0.78 + rad;
+
+          if (v < thresh - 0.14) {
+            // Fully revealed live 3D board pixel
+            data[idx + 3] = 0;
+          } else if (v < thresh - 0.04) {
+            // Crisp #eaff94 highlight leading edge
+            data[idx] = 234; data[idx + 1] = 255; data[idx + 2] = 148; data[idx + 3] = 225;
+          } else if (v < thresh + 0.06) {
+            // Clinical #94ffaf mint dither band
+            data[idx] = 148; data[idx + 1] = 255; data[idx + 2] = 175; data[idx + 3] = 215;
+          } else {
+            // Deep #000c38 dither backdrop
+            data[idx] = 0; data[idx + 1] = 12; data[idx + 2] = 56; data[idx + 3] = 235;
+          }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+
+      if (p >= 0.78 && !cbFired) {
+        cbFired = true;
+        if (onComplete) onComplete();
+      }
+      if (p < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        dCanvas.classList.remove('active');
+        setTimeout(() => { ctx.clearRect(0, 0, bw, bh); }, 260);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // Gentle smooth CSS entrance transition
   function smoothReveal(el) {
     if (!el) return;
     el.classList.remove('smooth-in');
@@ -3647,6 +3902,7 @@ function createWebGL2Renderer(canvas, meshes) {
   function updateShaveTargets(partsOffset, threatenedKeys) {
     const wrap = $('#shave-targets');
     const show = Boolean(
+      !state.preBegin &&
       state.phase === 'slice' &&
       !state.parallelSliceId &&
       !state.trayFocusMode &&
@@ -3997,14 +4253,16 @@ function createWebGL2Renderer(canvas, meshes) {
     const parallelSlice = state.parallelSliceId ? (state.slices.find(s => s.id === state.parallelSliceId) || null) : null;
     const inReconPiP = state.trayFocusMode;
 
-    // Live knife preview: works BOTH on main board (turns warning AMBER if crossing an un-shaved en-face end!) AND inside Parallel Slice Stage (thin-slice knife!)
+    // Live knife preview: ONLY visible when the PM40 knife is picked up (`state.knifeHeld`)!
+    // Works BOTH on main board (amber warning if crossing un-shaved en-face end) AND inside Slice View (thin-slice knife!)
     let knifePreview = null;
-    const threatenedSpecs = (!inReconPiP && !parallelSlice && !state.heldSliceId && !state.stowingInFlight && !state.boardSlicesActive && state.phase === 'slice' && state.gap === 0)
+    const knifeActiveOnBoard = !state.preBegin && !inReconPiP && !parallelSlice && !state.heldSliceId && !state.stowingInFlight && !state.boardSlicesActive && state.phase === 'slice' && state.gap === 0 && state.knifeHeld;
+    const threatenedSpecs = knifeActiveOnBoard
       ? getThreatenedEnFaceSpecs(state.sliceAxis, state.slicePos)
       : [];
     const threatenedKeys = new Set(threatenedSpecs.map(s => s.key));
 
-    if (!inReconPiP && !state.thinAnimInFlight && parallelSlice && state.phase === 'slice' && state.parThinPos !== null && (parallelSlice.hi - parallelSlice.lo) >= 2.0) {
+    if (!state.preBegin && !inReconPiP && !state.thinAnimInFlight && parallelSlice && state.phase === 'slice' && state.knifeHeld && state.parThinPos !== null && (parallelSlice.hi - parallelSlice.lo) >= 2.0) {
       const cShift = parallelSlice.axis === 'axial'
         ? [0, state.centre[1] - parallelSlice.cutVal, 0]
         : [state.centre[0] - parallelSlice.cutVal, 0, 0];
@@ -4012,16 +4270,16 @@ function createWebGL2Renderer(canvas, meshes) {
         visible: true, axis: parallelSlice.axis, cutVal: state.parThinPos,
         bounds: getKnifeBounds(), contourLines: null, shift: cShift, warn: false,
       };
-    } else if (!inReconPiP && !parallelSlice && !state.heldSliceId && !state.stowingInFlight && !state.boardSlicesActive && state.phase === 'slice' && state.gap === 0) {
+    } else if (knifeActiveOnBoard) {
       let knifeShift = [0, 0, 0];
       const hostSeg = state.boardSegs.find(s => s.axis === state.sliceAxis && state.slicePos > s.lo && state.slicePos < s.hi);
       if (hostSeg) knifeShift = hostSeg.shift;
       knifePreview = { visible: true, axis: state.sliceAxis, cutVal: state.slicePos, bounds: getKnifeBounds(), contourLines: state.knifeContourLines, shift: knifeShift, warn: threatenedKeys.size > 0 };
     }
 
-    // Build 3D dashed shave rings around unsampled surgical ends in 02 Slice!
+    // Build 3D dashed shave rings around unsampled surgical ends in 02 Slice & Block!
     let shaveRings = null;
-    if (!inReconPiP && !parallelSlice && !state.boardSlicesActive && !state.faceViewMode && state.phase === 'slice' && state.gap === 0) {
+    if (!state.preBegin && !inReconPiP && !parallelSlice && !state.boardSlicesActive && !state.faceViewMode && state.phase === 'slice' && state.gap === 0) {
       const unsampled = getUnsampledEnFaceSpecs();
       if (unsampled.length) {
         shaveRings = unsampled.map(sp => {
@@ -4038,7 +4296,7 @@ function createWebGL2Renderer(canvas, meshes) {
       }
     }
 
-    const activeDraft = (!inReconPiP && state.phase === 'blocks' && state.blockSource !== 'enface' && (parallelSlice || activeSlice)) ? state.draft : null;
+    const activeDraft = (!state.preBegin && !inReconPiP && state.phase === 'slice' && parallelSlice && state.blockPlacing) ? state.draft : null;
 
     // Highlight slab in Reconstructed Top-Right PiP window!
     let highlightSlabRange = null;
@@ -4157,7 +4415,7 @@ function createWebGL2Renderer(canvas, meshes) {
     $('#slice-pos-out').value = `${topMm} + ${botMm} mm`;
   }
 
-  function enterParallelSlice(sliceId, faceLetter) {
+  function enterParallelSlice(sliceId, faceLetter, armBlock) {
     const sl = state.slices.find(s => s.id === sliceId);
     if (!sl) return;
     if (state.trayFocusMode) setTrayFocusMode(false);
@@ -4165,16 +4423,26 @@ function createWebGL2Renderer(canvas, meshes) {
     state.smartMenuSegUid = null;
     state.parallelSliceId = sl.id;
     state.activeSliceId = sl.id;
+    state.blockSource = sl.id;
     state.parThinPos = null;
     state.parallelPieces = null;
     state.thinAnimInFlight = false;
+    state.blockPlacing = Boolean(armBlock);
+    state.blockPosLocked = false;
+    if (armBlock) state.knifeHeld = false;
     stage.classList.add('parallel-mode');
+    stage.classList.toggle('mode-block', state.blockPlacing);
+    stage.classList.toggle('mode-knife', state.knifeHeld);
     renderer.uploadSliceTexture(sl.id, sl.data.canvas);
     renderer.uploadCutTexture(sl.data.canvas);
     state.draft.sliceId = sl.id;
     const face = faceLetter || 'B';
     state.draft.face = `${sl.id}-${face}`;
-    $('#parallel-bar-label').textContent = `Parallel Slice Stage · ${sl.id} (${(sl.thickness || (sl.hi - sl.lo)).toFixed(1)} mm)`;
+    const sp = SITES[state.siteKey] || [-17, 4, 2];
+    state.draft.centreUVmm = sl.axis === 'axial'
+      ? [Math.round(sp[0] + 4), Math.round(sp[2] - 5)]
+      : [Math.round(sp[2]), Math.round(sp[1])];
+    $('#parallel-bar-label').textContent = `Slice View · ${sl.id} (${(sl.thickness || (sl.hi - sl.lo)).toFixed(1)} mm)`;
     const onBoardSeg = state.boardSegs.find(s => s.sliceId === sl.id);
     const canStow = Boolean(onBoardSeg && !sl.stowed);
     $('#btn-parallel-stow').classList.toggle('hidden', !canStow);
@@ -4196,7 +4464,9 @@ function createWebGL2Renderer(canvas, meshes) {
     state.parThinPos = null;
     state.parallelPieces = null;
     state.thinAnimInFlight = false;
-    stage.classList.remove('parallel-mode');
+    state.blockPlacing = false;
+    state.blockPosLocked = false;
+    stage.classList.remove('parallel-mode', 'mode-block');
     $('#slice-pos').disabled = false;
     $('#slice-pos-label').textContent = 'Cut plane position';
     updateSliceRange();
@@ -4210,6 +4480,64 @@ function createWebGL2Renderer(canvas, meshes) {
     updateKnifeContour();
     syncAllUI();
     updateStageBanner();
+    scheduleRender();
+  }
+
+  function setKnifeHeld(held) {
+    const canHold = !state.preBegin && state.phase === 'slice' && state.gap === 0;
+    state.knifeHeld = Boolean(held && canHold);
+    if (state.knifeHeld) {
+      state.blockPlacing = false;
+      state.blockPosLocked = false;
+      stage.classList.remove('mode-block');
+      if (state.parallelSliceId) {
+        const sl = state.slices.find(s => s.id === state.parallelSliceId);
+        if (sl) syncParallelThinKnife(sl);
+      } else {
+        updateKnifeContour();
+      }
+    }
+    stage.classList.toggle('mode-knife', state.knifeHeld);
+    syncAllUI();
+    scheduleRender();
+  }
+
+  function flipKnifePlane(nextAxis) {
+    if (!state.knifeHeld || state.phase !== 'slice' || state.parallelSliceId) return;
+    const target = nextAxis || (state.sliceAxis === 'axial' ? 'sagittal' : 'axial');
+    if (target === state.sliceAxis) return;
+    if (state.boardSlicesActive) { state.boardSlicesActive = false; state.boardPieces = null; }
+    state.sliceAxis = target;
+    $('#slice-axis').value = target;
+    updateSliceRange();
+    updateKnifeContour();
+    const hud = $('#knife-hud');
+    if (hud) {
+      hud.classList.remove('flipped');
+      void hud.offsetWidth;
+      hud.classList.add('flipped');
+    }
+    syncAllUI();
+    scheduleRender();
+  }
+
+  function armBlockPlacement(on) {
+    if (!state.parallelSliceId || state.phase !== 'slice') {
+      state.blockPlacing = false;
+      state.blockPosLocked = false;
+      stage.classList.remove('mode-block');
+      syncAllUI();
+      scheduleRender();
+      return;
+    }
+    state.blockPlacing = Boolean(on);
+    state.blockPosLocked = false;
+    if (state.blockPlacing) {
+      state.knifeHeld = false;
+      stage.classList.remove('mode-knife');
+    }
+    stage.classList.toggle('mode-block', state.blockPlacing);
+    syncAllUI();
     scheduleRender();
   }
 
@@ -4416,11 +4744,11 @@ function createWebGL2Renderer(canvas, meshes) {
     $('#sgi-btn-sample').onclick = () => {
       state.blockSource = sl.id;
       setTrayFocusMode(false);
-      if (state.phase !== 'blocks') setPhase('blocks');
-      else { focusSlice(sl.id, 'B', true); syncAllUI(); }
+      if (state.phase !== 'slice') setPhase('slice');
+      enterParallelSlice(sl.id, 'B', true);
     };
     $('#sgi-btn-3d').onclick = () => {
-      enterParallelSlice(sl.id, 'B');
+      enterParallelSlice(sl.id, 'B', false);
       syncAllUI();
     };
   }
@@ -4428,12 +4756,10 @@ function createWebGL2Renderer(canvas, meshes) {
   function renderSliceGallery() {
     const grid = $('#sg-grid');
     const assessBlind = state.sessionMode === 'assessment' && !state.reviewRevealed;
-    $('#sg-heading').textContent = state.phase === 'blocks'
-      ? `Block View · Serial Slices (${state.slices.length})`
-      : `Serial Slices Bench Tray (${state.slices.length})`;
+    $('#sg-heading').textContent = `Serial Slices Bench Tray (${state.slices.length})`;
     if (!state.slices.length) {
       $('#sg-inspector').classList.remove('show');
-      grid.innerHTML = '<div style="color:#9ac0c5;font-size:12px;padding:10px">No serial slices cut yet. Commit slices in <b>02 Slice</b> to see them on the bench tray.</div>';
+      grid.innerHTML = '<div style="color:#9ac0c5;font-size:12px;padding:10px">No serial slices cut yet. Pick up the P40 knife in <b>02 Slice &amp; Block</b> to slice the specimen.</div>';
       return;
     }
     renderSelectedTrayInspector();
@@ -4448,7 +4774,7 @@ function createWebGL2Renderer(canvas, meshes) {
         <div class="sg-title"><span>${sl.id} · ${sl.axis === 'axial' ? 'Axial' : 'Sagittal'}</span><span>${sl.cutVal >= 0 ? '+' : ''}${sl.cutVal.toFixed(1)} mm</span></div>
         <div class="stags" style="margin-top:4px">${tags.map(t => `<span class="stag${t === 'Tumour' ? ' tum' : ''}">${t}</span>`).join('')}</div>
         <div class="sg-actions">
-          <button type="button" class="sg-act" data-act="block">Sample Block</button>
+          <button type="button" class="sg-act" data-act="block">+ Add Block</button>
         </div>
       `;
       card.onmouseenter = () => { state.pipHoveredSliceId = sl.id; scheduleRender(); };
@@ -4457,8 +4783,8 @@ function createWebGL2Renderer(canvas, meshes) {
         e.stopPropagation();
         state.blockSource = sl.id;
         setTrayFocusMode(false);
-        if (state.phase !== 'blocks') setPhase('blocks');
-        else { focusSlice(sl.id, 'B', true); syncAllUI(); }
+        if (state.phase !== 'slice') setPhase('slice');
+        enterParallelSlice(sl.id, 'B', true);
       };
       // Clicking a slice in Tray View DOES NOT close Tray View — it pins its cut-plane highlight in the top-right 3D PiP & opens interactive hover labels!
       card.onclick = () => {
@@ -4471,21 +4797,25 @@ function createWebGL2Renderer(canvas, meshes) {
     });
   }
 
-  // Workflow Phase Switching (Ink is always unlocked — move freely between Ink, Slice, Block)
+  // 2-Step Workflow Phase Switching (01 Ink <-> 02 Slice & Block)
   function setPhase(phase) {
-    state.phase = phase;
-    if (phase !== 'slice' && phase !== 'blocks' && state.trayFocusMode) setTrayFocusMode(false);
-    if (phase !== 'slice' && state.boardSlicesActive) {
+    const next = phase === 'ink' ? 'ink' : 'slice';
+    state.phase = next;
+    if (next !== 'slice' && state.trayFocusMode) setTrayFocusMode(false);
+    if (next !== 'slice' && state.boardSlicesActive) {
       state.boardSlicesActive = false;
       state.boardPieces = null;
     }
-    if (phase !== 'slice') {
+    if (next !== 'slice') {
+      state.knifeHeld = false;
+      state.blockPlacing = false;
+      state.blockPosLocked = false;
       state.faceViewMode = null;
       state.smartMenuSegUid = null;
       state.hoveredPickId = 0;
-      stage.classList.remove('piece-hover');
+      stage.classList.remove('piece-hover', 'mode-knife', 'mode-block');
     }
-    if (phase !== 'slice' && state.heldSliceId) {
+    if (next !== 'slice' && state.heldSliceId) {
       const sl = state.slices.find(s => s.id === state.heldSliceId);
       if (sl) sl.stowed = true;
       state.boardSegs = state.boardSegs.filter(s => s.sliceId !== state.heldSliceId);
@@ -4493,50 +4823,25 @@ function createWebGL2Renderer(canvas, meshes) {
       state.flyingSlab = null;
       state.activeSliceId = null;
     }
-    if (phase === 'ink' && state.parallelSliceId) {
+    if (next === 'ink' && state.parallelSliceId) {
       state.parallelSliceId = null;
+      state.parThinPos = null;
+      state.parallelPieces = null;
+      state.thinAnimInFlight = false;
       stage.classList.remove('parallel-mode');
+      setView('3D');
     }
-    stage.classList.toggle('mode-ink', phase === 'ink');
-    stage.classList.toggle('mode-block', phase === 'blocks' && state.blockSource !== 'enface' && Boolean(state.parallelSliceId || getActiveSlice()));
+    stage.classList.toggle('mode-ink', next === 'ink');
+    stage.classList.toggle('mode-block', next === 'slice' && Boolean(state.parallelSliceId && state.blockPlacing));
 
-    if (phase === 'slice') {
-      if (state.parallelSliceId) {
-        state.parallelSliceId = null;
-        state.parThinPos = null;
-        state.parallelPieces = null;
-        state.thinAnimInFlight = false;
-        stage.classList.remove('parallel-mode');
-        $('#slice-pos').disabled = false;
-        $('#slice-pos-label').textContent = 'Cut plane position';
-        setView('3D');
-      }
-      state.activeSliceId = state.heldSliceId || null;
+    if (next === 'slice') {
+      state.activeSliceId = state.parallelSliceId || state.heldSliceId || null;
       updateSliceRange();
       updateKnifeContour();
-    } else if (phase === 'blocks') {
-      // Entering 03 Block immediately brings up Slice View whenever slices exist!
-      if (state.slices.length) {
-        const targetSl = state.slices.find(s => s.id === state.blockSource)
-          || state.slices.find(s => s.data && s.data.hasTumour)
-          || state.slices[0];
-        state.blockSource = targetSl.id;
-        stage.classList.add('mode-block');
-        const sp = SITES[state.siteKey] || [-17, 4, 2];
-        state.draft.centreUVmm = targetSl.axis === 'axial'
-          ? [Math.round(sp[0] + 4), Math.round(sp[2] - 5)]
-          : [Math.round(sp[2]), Math.round(sp[1])];
-        enterParallelSlice(targetSl.id, 'B');
-      } else {
-        state.blockSource = 'enface';
-        if (state.trayFocusMode) setTrayFocusMode(false);
-        if (state.parallelSliceId) { state.parallelSliceId = null; stage.classList.remove('parallel-mode'); }
-        state.activeSliceId = null;
-      }
     }
     updateStageBanner();
     syncAllUI();
-    smoothReveal($('#panel-' + phase));
+    smoothReveal($('#panel-' + next));
     scheduleRender();
   }
 
@@ -4555,6 +4860,7 @@ function createWebGL2Renderer(canvas, meshes) {
 
     state.gap = 0; $('#gap').value = '0'; $('#gap').setAttribute('aria-valuetext', '0%'); $('#amount').value = '0%';
     state.zoom = 1.0; state.pan = [0, 0];
+    state.knifeHeld = false; state.blockPlacing = false; state.blockPosLocked = false;
     state.boardSegs = []; state.nextSegId = 1; state.lastCutCoord = null;
     state.faceViewMode = null; state.faceRefCoord = null;
     state.hoveredPickId = 0; state.smartMenuSegUid = null;
@@ -4566,7 +4872,7 @@ function createWebGL2Renderer(canvas, meshes) {
     state.slices = []; state.nextSliceNum = 1; state.activeSliceId = null; state.isolatePiece = null;
     state.heldSliceId = null; state.parallelSliceId = null; state.flyingSlab = null;
     state.boardSlicesActive = false; state.boardPieces = null; state.stowingInFlight = false;
-    stage.classList.remove('parallel-mode', 'piece-hover');
+    stage.classList.remove('parallel-mode', 'piece-hover', 'mode-knife', 'mode-block');
     $('#slice-pos').disabled = false;
     $('#slice-pos-label').textContent = 'Cut plane position';
     $('#btn-return-3d').classList.add('hidden');
@@ -5561,7 +5867,7 @@ function createWebGL2Renderer(canvas, meshes) {
   }
 
   function updateSliceStripUI() {
-    const show = (state.phase === 'slice' || state.phase === 'blocks') && !state.trayFocusMode;
+    const show = !state.preBegin && state.phase === 'slice' && !state.trayFocusMode;
     $('#slice-strip').classList.toggle('hidden', !show);
     if (state.trayFocusMode) renderSliceGallery();
     if (!show) return;
@@ -5574,8 +5880,7 @@ function createWebGL2Renderer(canvas, meshes) {
     // "Move slices to board" button inside the Slices panel
     const boardBtn = $('#btn-slices-to-board');
     if (boardBtn) {
-      const showBoardBtn = state.phase === 'slice';
-      boardBtn.classList.toggle('hidden', !showBoardBtn);
+      boardBtn.classList.remove('hidden');
       boardBtn.disabled = traySlices.length === 0 || Boolean(state.heldSliceId) || state.stowingInFlight;
       boardBtn.classList.toggle('active', state.boardSlicesActive);
       boardBtn.textContent = state.boardSlicesActive ? '← Stow slices to tray' : '⇄ Move slices to board';
@@ -5584,40 +5889,13 @@ function createWebGL2Renderer(canvas, meshes) {
     const wrap = $('#slice-cards');
     wrap.replaceChildren();
 
-    // In 03 Block: first chip is dedicated "En-face Margins (A1-A4)"
-    if (state.phase === 'blocks') {
-      const ef = document.createElement('button');
-      ef.type = 'button';
-      ef.className = 'scard' + (state.blockSource === 'enface' ? ' sel' : '');
-      const efDone = state.blocks.filter(b => b.isEnFace).length;
-      const efTotal = getEnFaceSpecs().length;
-      ef.innerHTML = `
-        <div class="smeta">
-          <div class="sid">En-face (A1–A4)</div>
-          <div style="color:#a4c5c8;font-size:10px">Surgical ends</div>
-          <div class="stags"><span class="stag enface">${efDone}/${efTotal} sampled</span></div>
-        </div>
-      `;
-      ef.onclick = () => {
-        state.blockSource = 'enface';
-        if (state.trayFocusMode) setTrayFocusMode(false);
-        if (state.parallelSliceId) { state.parallelSliceId = null; stage.classList.remove('parallel-mode'); }
-        state.activeSliceId = null;
-        state.isolatePiece = null;
-        stage.classList.remove('mode-block');
-        setView('3D');
-        syncAllUI();
-      };
-      wrap.append(ef);
-    }
-
-    if (!traySlices.length && state.phase === 'slice') {
-      wrap.innerHTML = '<div style="color:#8eb4ba;font-size:11.5px;padding:6px 2px">No stowed slices yet — commit a slice &amp; click <b>Move to tray</b>, or use <b>Auto 8-slice</b>.</div>';
+    if (!traySlices.length) {
+      wrap.innerHTML = '<div style="color:#8eb4ba;font-size:11.5px;padding:6px 2px">No stowed slices yet — pick up the <b>P40 knife</b> &amp; commit a slice, or use <b>Auto 8-slice</b>.</div>';
       return;
     }
 
     traySlices.forEach(sl => {
-      const sel = (state.phase === 'blocks' && state.blockSource === sl.id) || (state.phase === 'slice' && state.parallelSliceId === sl.id);
+      const sel = state.parallelSliceId === sl.id;
       const card = document.createElement('button');
       card.type = 'button';
       card.dataset.sliceId = sl.id;
@@ -5634,15 +5912,7 @@ function createWebGL2Renderer(canvas, meshes) {
       card.onmouseleave = hideSliceZoom;
       card.onclick = () => {
         hideSliceZoom();
-        if (state.phase === 'blocks') {
-          state.blockSource = sl.id;
-          stage.classList.add('mode-block');
-          const sp = SITES[state.siteKey] || [-17, 4, 2];
-          state.draft.centreUVmm = sl.axis === 'axial' ? [Math.round(sp[0] + 4), Math.round(sp[2] - 5)] : [Math.round(sp[2]), Math.round(sp[1])];
-          enterParallelSlice(sl.id, 'B');
-        } else {
-          enterParallelSlice(sl.id, 'B');
-        }
+        enterParallelSlice(sl.id, 'B', false);
       };
       wrap.append(card);
     });
@@ -5870,15 +6140,17 @@ function createWebGL2Renderer(canvas, meshes) {
     state.selectedBlockId = cid;
     const blk = state.blocks.find(b => b.cassette === cid);
     if (blk) {
+      if (state.phase !== 'slice') setPhase('slice');
       if (blk.isEnFace) {
         state.blockSource = 'enface';
+        if (state.parallelSliceId) exitParallelSlice(true);
         state.activeSliceId = null;
         state.isolatePiece = null;
         const spec = getEnFaceSpecs().find(s => s.key === blk.enFaceKey);
         if (spec) [state.yaw, state.pitch] = spec.angle;
       } else {
         state.blockSource = blk.sliceId;
-        focusSlice(blk.sliceId, blk.face.endsWith('-A') ? 'A' : 'B', true);
+        enterParallelSlice(blk.sliceId, blk.face.endsWith('-A') ? 'A' : 'B', false);
       }
     }
     syncAllUI();
@@ -5886,15 +6158,12 @@ function createWebGL2Renderer(canvas, meshes) {
   }
 
   function updateBlockUI() {
-    const isEnFace = state.blockSource === 'enface';
-    $('#block-enface-ui').classList.toggle('hidden', !isEnFace);
-    $('#block-slice-ui').classList.toggle('hidden', isEnFace);
-
     const assess = state.sessionMode === 'assessment';
     $('#enface-assess-rationale').classList.toggle('hidden', !assess);
 
-    if (isEnFace) {
-      const wrap = $('#enface-list');
+    // Always keep collapsible En-face A1-A4 margin strip in sync
+    const wrap = $('#enface-list');
+    if (wrap) {
       wrap.replaceChildren();
       getEnFaceSpecs().forEach(sp => {
         const existing = state.blocks.find(b => b.enFaceKey === sp.key);
@@ -5907,13 +6176,13 @@ function createWebGL2Renderer(canvas, meshes) {
         btn.onclick = () => addEnFaceBlock(sp, true);
         wrap.append(btn);
       });
-      return;
     }
 
-    const sl = getActiveSlice();
-    $('#blocks-need-slice').classList.toggle('hidden', Boolean(sl));
-    $('#blocks-slice-controls').classList.toggle('hidden', !sl);
-    if (!sl) return;
+    const parSl = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
+    const showSliceBlockUI = Boolean(!state.preBegin && state.phase === 'slice' && parSl && !state.trayFocusMode);
+    $('#blocks-slice-controls').classList.toggle('hidden', !showSliceBlockUI);
+    $('#slice-block-bar').classList.toggle('hidden', !showSliceBlockUI);
+    if (!showSliceBlockUI || !parSl) return;
 
     const cas = CASSETTE_TYPES[state.cassetteKey];
     state.draft.sizeMm = [cas.defW, cas.defH, cas.depth];
@@ -5923,7 +6192,7 @@ function createWebGL2Renderer(canvas, meshes) {
     $('#learn-block-card').classList.toggle('hidden', assess);
     $('#assess-block-card').classList.toggle('hidden', !assess);
 
-    const a = analyzeBlockOnCutFace(sl.data, state.draft.centreUVmm, state.draft.sizeMm, state.draft.rotationDeg, state.inkHexMap);
+    const a = analyzeBlockOnCutFace(parSl.data, state.draft.centreUVmm, state.draft.sizeMm, state.draft.rotationDeg, state.inkHexMap);
     const maxOv = state.blocks.reduce((mx, b) => Math.max(mx, computeBlockOverlap(state.draft, b)), 0);
 
     const nextId = nextSequentialBlockKey();
@@ -5935,23 +6204,45 @@ function createWebGL2Renderer(canvas, meshes) {
         $('#learn-auto-title').textContent = titleText;
         streamAffectText($('#learn-auto-structs'), structsText, { speed: 46 });
       }
-      $('#next-cid').textContent = nextId;
+    }
+    $('#next-cid').textContent = nextId;
+
+    // Sync big Slice View "+ Add Block" bar state (Idle -> Arm cassette cursor -> Lock position -> Confirm!)
+    const bigBtn = $('#btn-sv-add-block');
+    const bigTxt = $('#sv-add-block-txt');
+    const hintEl = $('#sv-blk-hint');
+    const cancelBtn = $('#btn-sv-cancel-block');
+    if (!state.blockPlacing) {
+      bigBtn.classList.remove('confirm');
+      bigTxt.textContent = `+ Add Block (${nextId})`;
+      hintEl.classList.add('hidden');
+      cancelBtn.classList.add('hidden');
+    } else if (!state.blockPosLocked) {
+      bigBtn.classList.add('confirm');
+      bigTxt.textContent = `✓ Confirm Block (${nextId})`;
+      hintEl.textContent = 'Move across slice & click to lock cassette position';
+      hintEl.classList.remove('hidden');
+      cancelBtn.classList.remove('hidden');
     } else {
-      $('#next-cid').textContent = nextId;
+      bigBtn.classList.add('confirm');
+      bigTxt.textContent = `✓ Confirm Block (${nextId})`;
+      hintEl.textContent = 'Position locked — click Confirm (or click slice to move)';
+      hintEl.classList.remove('hidden');
+      cancelBtn.classList.remove('hidden');
     }
 
     const warns = [];
-    if (a.emptyWarning) warns.push('<div class="callout danger"><b>Empty lumen / void:</b> Cassette covers mostly empty space (no credit under G091).</div>');
-    if (maxOv >= 0.35) warns.push(`<div class="callout warn"><b>Overlap warning:</b> ${Math.round(maxOv * 100)}% overlap with an existing block on ${state.draft.face}.</div>`);
-    if (!assess && a.anteriorOnly) warns.push('<div class="callout info"><b>G091 distinction:</b> Anterior surface requires breach for involvement (1 mm rule does not apply).</div>');
+    if (state.blockPlacing && a.emptyWarning) warns.push('<div class="callout danger"><b>Empty lumen / void:</b> Cassette covers mostly empty space (no credit under G091).</div>');
+    if (state.blockPlacing && maxOv >= 0.35) warns.push(`<div class="callout warn"><b>Overlap warning:</b> ${Math.round(maxOv * 100)}% overlap with an existing block on ${state.draft.face}.</div>`);
+    if (state.blockPlacing && !assess && a.anteriorOnly) warns.push('<div class="callout info"><b>G091 distinction:</b> Anterior surface requires breach for involvement (1 mm rule does not apply).</div>');
     $('#blk-warnings').innerHTML = warns.join('');
     $('#btn-del-block').classList.toggle('hidden', !state.selectedBlockId);
   }
 
-  // Persistent Block Tray (Detach button visible ONLY in 03 Block!)
+  // Persistent Block Tray (Detach button visible in 02 Slice & Block!)
   function updateTrayUI() {
     $('#tray-count').textContent = String(state.blocks.length);
-    $('#btn-popout').classList.toggle('hidden', state.phase !== 'blocks');
+    $('#btn-popout').classList.toggle('hidden', state.preBegin || state.phase !== 'slice');
     const wrap = $('#tray-cards');
     if (!state.blocks.length) {
       wrap.innerHTML = '<div class="tray-empty">No blocks sampled yet.</div>';
@@ -6275,22 +6566,44 @@ function createWebGL2Renderer(canvas, meshes) {
     $('#landmarks-body').classList.toggle('hidden', assess && !state.reviewRevealed);
     $('#marks').disabled = assess && !state.reviewRevealed;
 
-    // Workflow tabs (Dot Expand buttons — all freely accessible, no ink lock)
-    ['ink', 'slice', 'blocks'].forEach(p => {
+    // 2-Step Workflow tabs (01 Ink → 02 Slice & Block)
+    ['ink', 'slice'].forEach(p => {
       const btn = $('#tab-' + p);
-      btn.setAttribute('aria-selected', String(state.phase === p));
-      $('#panel-' + p).classList.toggle('hidden', state.phase !== p);
+      if (btn) btn.setAttribute('aria-selected', String(state.phase === p));
+      const pan = $('#panel-' + p);
+      if (pan) pan.classList.toggle('hidden', state.phase !== p);
     });
 
-    // Slice controls: serial slice button is GREYED OUT while a newly cut slice is awaiting "Move to tray"!
+    // Slice controls + Tactile PM40 Knife dock & Hybrid Plane HUD
     const sepBlocked = state.gap > 0;
     $('#slice-sep-block').classList.toggle('hidden', !sepBlocked);
     $('#slice-controls').classList.toggle('hidden', sepBlocked);
     const heldSl = state.heldSliceId ? state.slices.find(s => s.id === state.heldSliceId) : null;
     const parSl = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
     const focusSl = parSl || heldSl;
+
+    const showKnifeDock = !state.preBegin && state.phase === 'slice' && !sepBlocked && !state.trayFocusMode;
+    const dock = $('#p40-knife-dock');
+    dock.classList.toggle('hidden', !showKnifeDock);
+    dock.setAttribute('aria-pressed', String(state.knifeHeld));
+    $('#p40-dock-title').textContent = state.knifeHeld ? 'P40 Knife in Hand' : (parSl ? 'Pick up P40 (Thin cut)' : 'Pick up P40 Knife');
+    $('#p40-dock-sub').textContent = state.knifeHeld ? 'Click or Esc to put down' : 'Macro-trimming blade';
+
+    $('#knife-rest-note').classList.toggle('hidden', state.knifeHeld);
+    $('#knife-active-controls').classList.toggle('hidden', !state.knifeHeld);
+
+    const showKnifeHud = showKnifeDock && state.knifeHeld;
+    $('#knife-hud').classList.toggle('hidden', !showKnifeHud);
+    if (showKnifeHud) {
+      $('#kh-plane-seg').classList.toggle('hidden', Boolean(parSl));
+      $('#kh-axial').setAttribute('aria-pressed', String(state.sliceAxis === 'axial'));
+      $('#kh-sagittal').setAttribute('aria-pressed', String(state.sliceAxis === 'sagittal'));
+      $('#kh-hint').innerHTML = parSl
+        ? 'Thin-slice mode · Slide &amp; Cut thinner'
+        : 'Right-click or <b>R</b> to flip';
+    }
+
     if (parSl && state.phase === 'slice') {
-      // In Slice View: the left-panel knife button morphs cleanly into "Cut slice thinner"!
       const canThin = (parSl.hi - parSl.lo) >= 2.0 && !state.thinAnimInFlight;
       $('#btn-commit-slice').disabled = !canThin;
       $('#btn-commit-slice span').textContent = state.thinAnimInFlight ? 'Separating slice…' : 'Cut slice thinner';
@@ -6404,15 +6717,95 @@ function createWebGL2Renderer(canvas, meshes) {
   });
   sgiWrap.addEventListener('pointerleave', () => { sgiTag.style.display = 'none'; });
 
-  // Block section quick slice-view & en-face buttons
-  $('#btn-blk-view-slices').onclick = () => setTrayFocusMode(true);
-  $('#btn-blk-view-enface').onclick = () => {
-    state.blockSource = 'enface';
-    setTrayFocusMode(false);
-    state.activeSliceId = null; state.isolatePiece = null;
-    setView('3D');
-    syncAllUI();
+  // Welcome to Virtual Lab intro modal (grays background while user ticks an option)
+  document.querySelectorAll('.wlc-opt').forEach(opt => {
+    opt.onclick = () => {
+      state.onboardingChoice = opt.dataset.choice;
+      document.querySelectorAll('.wlc-opt').forEach(o => o.setAttribute('aria-checked', String(o === opt)));
+      $('#btn-welcome-continue').disabled = false;
+    };
+  });
+  $('#btn-welcome-continue').onclick = () => {
+    $('#welcome-modal').classList.add('hidden');
+    logEvent('welcome_choice', { choice: state.onboardingChoice });
+    // Open Specimen Setup dropdown automatically on the board so user can pick specimen & inspect landmarks before BEGIN
+    $('#setup-body').classList.remove('hidden');
+    $('#btn-toggle-setup').setAttribute('aria-expanded', 'true');
+    smoothReveal($('#setup-body'));
   };
+
+  // Big BEGIN button on main board -> reveals side panels with AffectUI AI-answer text animation!
+  function beginCutUpSession() {
+    if (!state.preBegin) return;
+    state.preBegin = false;
+    document.body.classList.remove('pre-begin');
+    $('#setup-body').classList.add('hidden');
+    $('#btn-toggle-setup').setAttribute('aria-expanded', 'false');
+    $('#landmarks-panel').classList.add('hidden');
+    $('#btn-toggle-landmarks').setAttribute('aria-expanded', 'false');
+    syncAllUI();
+    resize();
+    setTimeout(resize, 120);
+
+    // Trigger AffectUI AI-answer card pop-in + word-by-word blurred text streaming across the newly revealed side panels!
+    const leftCard = $('#panel-ink');
+    const rightCard = $('#checklist-card');
+    if (leftCard) {
+      leftCard.classList.remove('ansc-card-in');
+      void leftCard.offsetWidth;
+      leftCard.classList.add('ansc-card-in');
+      const helpP = leftCard.querySelector('#ink-controls p.help');
+      if (helpP) {
+        const fullTxt = helpP.textContent.trim();
+        streamAffectText(helpP, fullTxt, { speed: 46, status: 'Initializing Ink Bench…' });
+      }
+    }
+    if (rightCard) {
+      rightCard.classList.remove('ansc-card-in');
+      void rightCard.offsetWidth;
+      rightCard.classList.add('ansc-card-in');
+      const chkTitle = $('#chk-title span');
+      if (chkTitle) streamAffectText(chkTitle, chkTitle.textContent.trim(), { speed: 34 });
+      rightCard.querySelectorAll('.chk-row').forEach((row, idx) => {
+        row.classList.add('ansc-card-in');
+        row.style.animationDelay = (90 + idx * 65) + 'ms';
+      });
+    }
+    smoothReveal($('#tray'));
+    logEvent('begin_session', { onboardingChoice: state.onboardingChoice, mode: state.mode, site: state.siteKey });
+    scheduleRender();
+  }
+  $('#btn-begin').onclick = beginCutUpSession;
+
+  // PM40 Knife Dock, Hybrid Plane Switcher HUD, and Keyboard Shortcuts (R to flip plane, Esc to put down)
+  $('#p40-knife-dock').onclick = () => setKnifeHeld(!state.knifeHeld);
+  $('#btn-putdown-knife').onclick = () => setKnifeHeld(false);
+  $('#kh-putdown').onclick = () => setKnifeHeld(false);
+  $('#kh-axial').onclick = () => flipKnifePlane('axial');
+  $('#kh-sagittal').onclick = () => flipKnifePlane('sagittal');
+
+  window.addEventListener('keydown', e => {
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if ((e.key === 'r' || e.key === 'R') && state.knifeHeld && state.phase === 'slice' && !state.parallelSliceId) {
+      e.preventDefault();
+      flipKnifePlane();
+    } else if (e.key === 'Escape') {
+      if (state.knifeHeld) { e.preventDefault(); setKnifeHeld(false); }
+      else if (state.blockPlacing) { e.preventDefault(); armBlockPlacement(false); }
+    }
+  });
+
+  // Big Slice View "+ Add Block" / "✓ Confirm Block" & Cancel controls
+  $('#btn-sv-add-block').onclick = () => {
+    if (!state.parallelSliceId) return;
+    if (!state.blockPlacing) {
+      armBlockPlacement(true);
+    } else {
+      addSliceBlock(true);
+      armBlockPlacement(false);
+    }
+  };
+  $('#btn-sv-cancel-block').onclick = () => armBlockPlacement(false);
 
   $('#mode-learn').onclick = () => { state.sessionMode = 'learn'; state.hintUsed = true; logEvent('mode', { mode: 'learn' }); refreshAllSliceTextures(); syncAllUI(); scheduleRender(); };
   $('#mode-assess').onclick = () => { state.sessionMode = 'assessment'; state.reviewRevealed = false; logEvent('mode', { mode: 'assessment' }); refreshAllSliceTextures(); syncAllUI(); scheduleRender(); };
@@ -6693,7 +7086,10 @@ function createWebGL2Renderer(canvas, meshes) {
     const p = state.pendingThickStow;
     state.pendingThickStow = null;
     $('#thick-slice-modal').classList.add('hidden');
-    if (p && p.sliceId) enterParallelSlice(p.sliceId, 'B');
+    if (p && p.sliceId) {
+      enterParallelSlice(p.sliceId, 'B', false);
+      setKnifeHeld(true);
+    }
   };
   $('#btn-tsm-keep').onclick = keepSliceOnBoard;
   $('#btn-tsm-ack').onclick = () => {
@@ -6724,7 +7120,6 @@ function createWebGL2Renderer(canvas, meshes) {
   // Face B ↑ / Face A ↓ orientation buttons (left panel 3D View button removed; big bold Return to 3D View sits near specimen!)
   $('#btn-face-b').onclick = () => enterFaceView('B');
   $('#btn-face-a').onclick = () => enterFaceView('A');
-  $('#btn-goto-blocks').onclick = () => setPhase('blocks');
 
   // Block controls + Sakura Inset Cassette Lock
   $('#btn-unlock-cassette').onclick = () => {
@@ -6739,11 +7134,14 @@ function createWebGL2Renderer(canvas, meshes) {
     logEvent('cassette_change', { cassetteType: state.cassetteKey });
     updateBlockUI(); scheduleRender();
   };
-  $('#btn-jump-slice').onclick = () => setPhase('slice');
-  $('#btn-blk-face-b').onclick = () => { if (state.activeSliceId) focusSlice(state.activeSliceId, 'B', true); };
-  $('#btn-blk-face-a').onclick = () => { if (state.activeSliceId) focusSlice(state.activeSliceId, 'A', true); };
+  $('#btn-blk-face-b').onclick = () => { if (state.parallelSliceId) enterParallelSlice(state.parallelSliceId, 'B', state.blockPlacing); };
+  $('#btn-blk-face-a').onclick = () => { if (state.parallelSliceId) enterParallelSlice(state.parallelSliceId, 'A', state.blockPlacing); };
   $('#blk-intent').onchange = updateBlockUI;
-  $('#btn-add-block').onclick = () => addSliceBlock(true);
+  $('#btn-add-block').onclick = () => {
+    if (!state.parallelSliceId) return;
+    if (!state.blockPlacing) armBlockPlacement(true);
+    else { addSliceBlock(true); armBlockPlacement(false); }
+  };
   $('#btn-del-block').onclick = removeSelectedBlock;
   $('#btn-popout').onclick = openPopoutTray;
   $('#btn-undo').onclick = performUndo;
@@ -6767,19 +7165,19 @@ function createWebGL2Renderer(canvas, meshes) {
   $('#zoom-out').onclick = () => { state.zoom = Math.max(0.5, Math.round((state.zoom - 0.15) * 100) / 100); scheduleRender(); };
   $('#zoom-in').onclick = () => { state.zoom = Math.min(2.5, Math.round((state.zoom + 0.15) * 100) / 100); scheduleRender(); };
 
-  // Pointer orbit, pan, SMART HOVER + SHORT-CLICK piece menu (02 Slice), click-to-ink (01 Ink), click-to-place block (03 Block)
+  // Pointer orbit, pan, right-click P40 plane flip, SMART HOVER + SHORT-CLICK piece menu, click-to-ink, Slice View cassette placement
   let drag = null;
   let lastHoverPickTs = 0;
   const hoverTip = $('#hover-cursor-tip');
   stage.onpointerdown = e => {
-    if (e.target.closest('button, input, select, label') || e.target.closest('#slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets')) return;
+    if (e.target.closest('button, input, select, label') || e.target.closest('#slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery, #pip-header, #parallel-bar, #cut-plane-pop, #shave-targets, #p40-knife-dock, #knife-hud, #slice-block-bar, #btn-begin-wrap')) return;
     stage.setPointerCapture(e.pointerId);
-    drag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), yaw0: state.yaw, pitch0: state.pitch, pan0: [...state.pan], isPan: e.shiftKey || e.button === 2, moved: false };
+    drag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), btn: e.button, yaw0: state.yaw, pitch0: state.pitch, pan0: [...state.pan], isPan: e.shiftKey || e.button === 2, moved: false };
   };
   stage.onpointermove = e => {
     const rect = stage.getBoundingClientRect();
-    // Smart Hover on cut specimen pieces in 02 Slice (changes cursor to pointer + subtle highlight!)
-    if (!drag && !state.trayFocusMode && !state.parallelSliceId && !state.boardSlicesActive && !state.stowingInFlight && state.phase === 'slice' && state.boardSegs.length > 1 && state.lastBoardPieces) {
+    // Smart Hover on cut specimen pieces in 02 Slice & Block (changes cursor to pointer + subtle highlight!)
+    if (!drag && !state.preBegin && !state.trayFocusMode && !state.parallelSliceId && !state.boardSlicesActive && !state.stowingInFlight && state.phase === 'slice' && state.boardSegs.length > 1 && state.lastBoardPieces) {
       const now = performance.now();
       if (now - lastHoverPickTs > 45) {
         lastHoverPickTs = now;
@@ -6804,27 +7202,32 @@ function createWebGL2Renderer(canvas, meshes) {
       scheduleRender();
     }
 
-    // Show live anatomical hover auto-label in BOTH:
-    //  a) 03 Block cut-face sampling ("Click to position block · <Structure>")
-    //  b) 02 Slice View (Parallel Slice Stage: colour-coded dot + "<Structure> · <Rule>")!
+    // Live hover inside Slice View (02 Slice & Block):
+    //  a) When "+ Add Block" is armed (`state.blockPlacing`): live Sakura cassette cursor follows pointer until locked!
+    //  b) When browsing Slice View: live anatomical auto-labels in Learn mode!
     const parSliceForHover = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
-    if (!drag && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'blocks' && state.blockSource !== 'enface' && getActiveSlice()) {
-      const sl = getActiveSlice();
-      const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, sl, state.draft.face);
-      const inside = uv && uv[0] >= sl.data.uMin && uv[0] <= sl.data.uMax && uv[1] >= sl.data.vMin && uv[1] <= sl.data.vMax;
+    if (!drag && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && state.blockPlacing) {
+      const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, parSliceForHover, state.draft.face);
+      const inside = uv && uv[0] >= parSliceForHover.data.uMin && uv[0] <= parSliceForHover.data.uMax && uv[1] >= parSliceForHover.data.vMin && uv[1] <= parSliceForHover.data.vMax;
       if (inside) {
+        if (!state.blockPosLocked) {
+          state.draft.centreUVmm = [Math.round(uv[0] * 10) / 10, Math.round(uv[1] * 10) / 10];
+          updateBlockUI();
+          scheduleRender();
+        }
         const info = (state.sessionMode === 'learn' || state.reviewRevealed)
-          ? describeSlicePoint(sl.data, uv[0], uv[1], state.inkHexMap) : null;
+          ? describeSlicePoint(parSliceForHover.data, uv[0], uv[1], state.inkHexMap) : null;
+        const actionMsg = state.blockPosLocked ? '<b>Click</b> cassette to confirm (or click elsewhere to move)' : '<b>Click</b> to lock cassette position';
         hoverTip.innerHTML = info
-          ? `<b>Click</b> to position block · <span style="color:#94ffaf">${info.label}</span>`
-          : '<b>Click</b> to position block';
+          ? `${actionMsg} · <span style="color:#94ffaf">${info.label}</span>`
+          : actionMsg;
         hoverTip.style.display = 'block';
         hoverTip.style.left = (e.clientX - rect.left) + 'px';
         hoverTip.style.top = (e.clientY - rect.top) + 'px';
       } else {
         hoverTip.style.display = 'none';
       }
-    } else if (!drag && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && (state.sessionMode === 'learn' || state.reviewRevealed)) {
+    } else if (!drag && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && (state.sessionMode === 'learn' || state.reviewRevealed)) {
       const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, parSliceForHover, state.draft.face);
       const info = uv ? describeSlicePoint(parSliceForHover.data, uv[0], uv[1], state.inkHexMap) : null;
       if (info) {
@@ -6853,13 +7256,47 @@ function createWebGL2Renderer(canvas, meshes) {
   };
   stage.onpointerup = e => {
     if (!drag) return;
+    const btn = drag.btn;
     const wasShortClick = !drag.moved && (performance.now() - drag.t0 < 360);
     drag = null;
-    if (!wasShortClick) return;
+    if (!wasShortClick || state.preBegin) return;
+
+    // Hybrid P40 Knife Plane Flip: short right-click while holding P40 knife flips Axial <-> Sagittal (right-drag still pans!)
+    if (btn === 2) {
+      if (state.phase === 'slice' && state.knifeHeld && !state.parallelSliceId && !state.trayFocusMode) {
+        flipKnifePlane();
+      }
+      return;
+    }
+
     const rect = canvas.getBoundingClientRect();
     const cssX = e.clientX - rect.left, cssY = e.clientY - rect.top;
 
-    // 02 Slice: Smart Short-Click on any specimen piece opens its non-overlapping action menu!
+    // 02 Slice & Block (Slice View): Click slice to lock cassette position, or click inside locked cassette to stamp block!
+    if (state.phase === 'slice' && state.parallelSliceId && state.blockPlacing) {
+      const sl = state.slices.find(s => s.id === state.parallelSliceId);
+      if (sl) {
+        const uv = screenToCutFaceUV(cssX, cssY, sl, state.draft.face);
+        if (uv && uv[0] >= sl.data.uMin && uv[0] <= sl.data.uMax && uv[1] >= sl.data.vMin && uv[1] <= sl.data.vMax) {
+          const halfW = state.draft.sizeMm[0] * 0.5, halfH = state.draft.sizeMm[1] * 0.5;
+          const insideLocked = state.blockPosLocked
+            && Math.abs(uv[0] - state.draft.centreUVmm[0]) <= halfW
+            && Math.abs(uv[1] - state.draft.centreUVmm[1]) <= halfH;
+          if (insideLocked) {
+            addSliceBlock(true);
+            armBlockPlacement(false);
+          } else {
+            state.draft.centreUVmm = [Math.round(uv[0] * 10) / 10, Math.round(uv[1] * 10) / 10];
+            state.blockPosLocked = true;
+            updateBlockUI();
+            scheduleRender();
+          }
+        }
+      }
+      return;
+    }
+
+    // 02 Slice & Block (Main board): Smart Short-Click on any cut specimen piece opens its non-overlapping action menu!
     if (state.phase === 'slice' && !state.trayFocusMode && !state.parallelSliceId && !state.boardSlicesActive && !state.stowingInFlight && state.boardSegs.length > 1 && state.lastBoardPieces) {
       const pid = renderer.pickPieceAt(cssX * (state.W / rect.width), cssY * (state.H / rect.height), {
         W: state.W, H: state.H, yaw: state.yaw, pitch: state.pitch,
@@ -6891,17 +7328,6 @@ function createWebGL2Renderer(canvas, meshes) {
       }
       return;
     }
-
-    // 03 Block: Click on cut face to position cassette block
-    if (state.phase === 'blocks' && state.blockSource !== 'enface' && getActiveSlice()) {
-      const sl = getActiveSlice();
-      const uv = screenToCutFaceUV(cssX, cssY, sl, state.draft.face);
-      if (uv && uv[0] >= sl.data.uMin && uv[0] <= sl.data.uMax && uv[1] >= sl.data.vMin && uv[1] <= sl.data.vMax) {
-        state.draft.centreUVmm = [Math.round(uv[0] * 10) / 10, Math.round(uv[1] * 10) / 10];
-        updateBlockUI();
-        scheduleRender();
-      }
-    }
   };
   stage.onlostpointercapture = () => { drag = null; };
   stage.oncontextmenu = e => e.preventDefault();
@@ -6920,15 +7346,6 @@ function createWebGL2Renderer(canvas, meshes) {
     if (window.innerWidth <= 1060 || e.ctrlKey) return;
     // Never zoom the specimen when scrolling inside stage overlays, slices list, or gallery
     if (e.target.closest('#slice-strip, #stage-setup-wrap, #stage-landmarks-wrap, #slice-gallery')) return;
-    // When in 03 Block section with scrollable blocks/tray, scroll the block tray instead of zooming the specimen
-    if (state.phase === 'blocks') {
-      const cards = $('#tray-cards');
-      if (cards.scrollWidth > cards.clientWidth) {
-        e.preventDefault();
-        cards.scrollLeft += (e.deltaY || 0) + (e.deltaX || 0);
-      }
-      return;
-    }
     e.preventDefault();
     if (e.shiftKey) {
       state.gap = Math.max(0, Math.min(100, Math.round(state.gap + Math.sign(e.deltaY) * 6)));
@@ -6939,11 +7356,12 @@ function createWebGL2Renderer(canvas, meshes) {
     }
   }, { passive: false });
 
-  // Boot directly on 01 Ink with gentle smooth reveal after splash exits
+  // First-load choreography: Vector "Loading" splash -> Main board 8x8 Bayer dithers in -> "Welcome to Virtual Lab" over grayed board!
   onSplashDoneCb = () => {
-    smoothReveal($('aside.left-rail'));
-    smoothReveal($('#tray'));
-    smoothReveal($('aside.right-rail'));
+    resize();
+    playBoardDitherReveal(() => {
+      $('#welcome-modal').classList.remove('hidden');
+    });
   };
   setupProcedure(true);
   syncTumourSizeUI();
