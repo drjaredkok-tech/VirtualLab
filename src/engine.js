@@ -677,6 +677,9 @@ function createWebGL2Renderer(canvas, meshes) {
   uniform float uZoomScale;
   uniform vec2 uPan;
   out vec3 vLocalPos;
+  out vec3 vModelPos;
+  out vec3 vObjNorm;
+  out vec3 vViewPos;
   out vec3 vViewNorm;
   out float vLight;
   out float vRegion;
@@ -684,10 +687,13 @@ function createWebGL2Renderer(canvas, meshes) {
     // Pure rigid-body vertex transform + springy landing plop (dropY + squash/stretch around uCentre)!
     vec3 localP = aPos * uScaleMesh + uOffset;
     vLocalPos = localP;
+    vModelPos = aPos;
+    vObjNorm = normalize(aNorm);
     vec3 scaledP = uPiecePivot + (localP - uPiecePivot) * uPieceScale;
     vec3 worldP = scaledP + uPieceShift;
     worldP = uCentre + (worldP - uCentre) * uSpecScale + vec3(0.0, uSpecDropY, 0.0);
     vec3 vp = uViewRot * (worldP - uCentre);
+    vViewPos = vp;
     vViewNorm = normalize(uViewRot * aNorm);
     vLight = aLight;
     vRegion = aRegion;
@@ -698,6 +704,9 @@ function createWebGL2Renderer(canvas, meshes) {
   precision highp float;
   precision highp int;
   in vec3 vLocalPos;
+  in vec3 vModelPos;
+  in vec3 vObjNorm;
+  in vec3 vViewPos;
   in vec3 vViewNorm;
   in float vLight;
   in float vRegion;
@@ -706,6 +715,7 @@ function createWebGL2Renderer(canvas, meshes) {
   uniform float uPieceAlpha;
   uniform int uPieceHighlight;
   uniform int uPattern;
+  uniform int uMatKind; // 0=internal, 1=Head (5 textured surfaces), 2=Body, 3=Bowel, 4=Spleen
   uniform int uClipMode;
   uniform int uClipAxis;
   uniform float uClipVal;
@@ -721,6 +731,69 @@ function createWebGL2Renderer(canvas, meshes) {
   uniform int uHighlightSlab;
   uniform vec2 uHighlightSlabRange;
   out vec4 fragColor;
+
+  // Fast sin-free 3D hashes & procedural anatomical surface fields
+  vec3 hash33(vec3 p){
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
+  }
+  float hash31(vec3 p){
+    p = fract(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+  float vnoise(vec3 p){
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float n000 = hash31(i + vec3(0.0,0.0,0.0));
+    float n100 = hash31(i + vec3(1.0,0.0,0.0));
+    float n010 = hash31(i + vec3(0.0,1.0,0.0));
+    float n110 = hash31(i + vec3(1.0,1.0,0.0));
+    float n001 = hash31(i + vec3(0.0,0.0,1.0));
+    float n101 = hash31(i + vec3(1.0,0.0,1.0));
+    float n011 = hash31(i + vec3(0.0,1.0,1.0));
+    float n111 = hash31(i + vec3(1.0,1.0,1.0));
+    return mix(
+      mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+      mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+      f.z
+    );
+  }
+  // 3D Voronoi cellular distance field -> plump pancreatic cobblestone lobules (F2 - F1 = crisp interlobular septa!)
+  vec2 voronoiLobules(vec3 p){
+    vec3 n = floor(p);
+    vec3 f = fract(p);
+    float f1 = 8.0;
+    float f2 = 8.0;
+    for(int k = -1; k <= 1; k++){
+      for(int j = -1; j <= 1; j++){
+        for(int i = -1; i <= 1; i++){
+          vec3 g = vec3(float(i), float(j), float(k));
+          vec3 o = hash33(n + g) * 0.78 + 0.11;
+          vec3 r = g + o - f;
+          float d = dot(r, r);
+          if(d < f1){ f2 = f1; f1 = d; }
+          else if(d < f2){ f2 = d; }
+        }
+      }
+    }
+    float d1 = sqrt(f1);
+    float d2 = sqrt(f2);
+    return vec2(d1, d2 - d1);
+  }
+
+  // Exact per-fragment classifier matching classifySurfaceRegion() -> razor-sharp borders, zero vertex bleed!
+  int classifyHeadFrag(vec3 p, vec3 on){
+    if(p.x > 10.5 && on.x > 0.42 && p.y > -9.5) return 4;
+    if(p.y < -6.5 && p.x > 0.5 && (on.x > 0.15 || on.z < -0.15)) return 3;
+    if(p.x > -2.5 && p.y >= -6.5 && p.y <= 14.5 && on.z < 0.22 && (on.x > 0.08 || on.z < -0.25)) return 2;
+    if(on.z > 0.25) return 5;
+    if(on.z < -0.22) return 1;
+    return p.z >= 0.0 ? 5 : 1;
+  }
+
   void main(){
     float cAxis = (uClipAxis == 0) ? vLocalPos.y : vLocalPos.x;
     if(uSlabOnly == 1){
@@ -736,21 +809,173 @@ function createWebGL2Renderer(canvas, meshes) {
         }
       }
     }
+
     vec3 N = normalize(vViewNorm);
     if(!gl_FrontFacing) N = -N;
+    vec3 p = vModelPos;
+    vec3 on = normalize(vObjNorm);
+    vec3 col = uColor;
+    int rid = (uMatKind == 1) ? classifyHeadFrag(p, on) : int(floor(vRegion + 0.5));
+
+    // Procedural anatomical surface contours, heightfields & material roughness!
+    float bumpH = 0.0;
+    float bumpAmp = 0.0;
+    float specAmt = 0.22;
+    float specPow = 24.0;
+    float aoMul = 1.0;
+
+    if(uMatKind == 1){
+      // Smooth per-fragment anatomical transition masks across all 5 Head surfaces
+      float mNeck = smoothstep(9.6, 11.1, p.x) * smoothstep(0.32, 0.52, on.x) * smoothstep(-10.5, -8.5, p.y);
+      float mSMA  = (1.0 - mNeck) * smoothstep(-5.4, -7.6, p.y) * smoothstep(-0.6, 1.6, p.x) * max(smoothstep(0.06, 0.26, on.x), smoothstep(-0.05, -0.26, on.z));
+      float mSMV  = (1.0 - mNeck) * (1.0 - mSMA) * smoothstep(-3.6, -1.4, p.x) * smoothstep(-7.4, -5.6, p.y) * smoothstep(15.6, 13.4, p.y) * smoothstep(0.30, 0.14, on.z) * max(smoothstep(0.00, 0.18, on.x), smoothstep(-0.15, -0.34, on.z));
+      float rem   = max(0.0, 1.0 - mNeck - mSMA - mSMV);
+      float antFrac = smoothstep(-0.16, 0.22, on.z);
+      float mAnt  = rem * antFrac;
+      float mPost = rem * (1.0 - antFrac);
+
+      // 1. ANTERIOR SURFACE (Region 5): Plump cobblestone pancreatic lobules + glistening serosal sheen
+      float hAnt = 0.0;
+      vec3 colAnt = col;
+      if(mAnt > 0.01){
+        vec2 vor = voronoiLobules(p * 0.24 + vec3(0.4, 1.1, -0.3));
+        float septa = smoothstep(0.02, 0.34, vor.y);
+        float dome = pow(clamp(1.0 - vor.x * 0.72, 0.0, 1.0), 1.35) * (0.35 + 0.65 * septa);
+        float micro = vnoise(p * 1.4) * 0.10;
+        hAnt = dome * 1.25 + micro;
+        colAnt = mix(col * vec3(0.74, 0.69, 0.65), col * vec3(1.09, 1.06, 1.01), septa);
+        colAnt *= (0.94 + 0.10 * dome);
+      }
+
+      // 2. SMV GROOVE (Region 2): Smooth, concave matte-silky vascular trough
+      float hSMV = 0.0;
+      vec3 colSMV = col;
+      if(mSMV > 0.01){
+        float trough = 0.08 * sin(p.y * 0.35) + 0.06 * vnoise(vec3(p.x * 0.45, p.y * 0.18, p.z * 0.45));
+        hSMV = trough;
+        // Subtle venous-bed concave tint & smooth trough darkening (clear visual contrast vs cobblestone Anterior & ragged SMA!)
+        colSMV = mix(col * 0.80, vec3(0.64, 0.43, 0.37), 0.26);
+      }
+
+      // 3. SMA / UNCINATE MARGIN (Region 3): Rough, craggy, shredded fibro-fatty dissected tissue
+      float hSMA = 0.0;
+      vec3 colSMA = col;
+      if(mSMA > 0.01){
+        float r1 = 1.0 - abs(vnoise(p * 0.78 + vec3(2.3, -1.7, 0.8)) * 2.0 - 1.0);
+        float r2 = 1.0 - abs(vnoise(p * 1.75 + vec3(-4.1, 3.2, 1.9)) * 2.0 - 1.0);
+        float r3 = vnoise(p * 3.8 + vec3(1.1, 5.4, -2.2));
+        float crag = r1 * 0.52 + r2 * 0.38 + r3 * 0.26;
+        float strands = pow(clamp(r1 * r2, 0.0, 1.0), 2.0);
+        hSMA = crag * 1.45 + strands * 0.45;
+        vec3 deepCrevice = col * vec3(0.50, 0.44, 0.40);
+        vec3 rawTissue   = col * vec3(0.96, 0.88, 0.78);
+        vec3 fibStrand   = vec3(0.94, 0.89, 0.79);
+        colSMA = mix(deepCrevice, rawTissue, smoothstep(0.22, 0.86, crag));
+        colSMA = mix(colSMA, fibStrand, strands * 0.52);
+      }
+
+      // 4. POSTERIOR SURFACE (Region 1): Smooth, taut, flat fibrous retroperitoneal sheet
+      float hPost = 0.0;
+      vec3 colPost = col;
+      if(mPost > 0.01){
+        float fascia = vnoise(vec3(p.x * 0.30, p.y * 0.62, p.z * 0.30));
+        float stria  = 0.5 + 0.5 * sin(p.y * 0.85 + p.x * 0.25 + fascia * 2.2);
+        hPost = fascia * 0.24 + stria * 0.08;
+        colPost = mix(col * 0.90, vec3(0.84, 0.76, 0.66), 0.16 + 0.08 * stria);
+      }
+
+      // 5. PANCREATIC NECK TRANSECTION (Region 4): Flat pale cut-parenchyma face + central Main Pancreatic Duct lumen!
+      float hNeck = 0.0;
+      vec3 colNeck = col;
+      if(mNeck > 0.01){
+        vec2 nv = voronoiLobules(p * 0.42 + vec3(0.0, 2.0, -1.5));
+        float cutLob = smoothstep(0.02, 0.28, nv.y);
+        colNeck = mix(col * vec3(0.88, 0.82, 0.72), vec3(0.96, 0.89, 0.76), 0.34 + 0.22 * cutLob);
+        hNeck = cutLob * 0.22;
+        // Recessed round Main Pancreatic Duct (MPD) orifice aligned to Duct neck tip (y=9.62, z=2.76)
+        float dDuct = length(p.yz - vec2(9.62, 2.76));
+        float wallRing = smoothstep(2.65, 2.15, dDuct) * smoothstep(1.15, 1.58, dDuct);
+        float lumen    = smoothstep(1.58, 1.10, dDuct);
+        colNeck = mix(colNeck, vec3(0.84, 0.81, 0.74), wallRing * 0.82);
+        colNeck = mix(colNeck, vec3(0.14, 0.22, 0.25), lumen * 0.94);
+        hNeck = mix(hNeck, hNeck + 0.28, wallRing);
+        hNeck = mix(hNeck, -0.65, lumen);
+      }
+
+      col     = colAnt * mAnt + colSMV * mSMV + colSMA * mSMA + colPost * mPost + colNeck * mNeck;
+      bumpH   = hAnt * mAnt + hSMV * mSMV + hSMA * mSMA + hPost * mPost + hNeck * mNeck;
+      bumpAmp = 0.48 * mAnt + 0.14 * mSMV + 1.05 * mSMA + 0.18 * mPost + 0.26 * mNeck;
+      specAmt = 0.34 * mAnt + 0.22 * mSMV + 0.04 * mSMA + 0.17 * mPost + 0.12 * mNeck;
+      specPow = 34.0 * mAnt + 20.0 * mSMV + 10.0 * mSMA + 22.0 * mPost + 16.0 * mNeck;
+      // Subtle concave shadow lip where the SMV trough meets adjacent head margins
+      aoMul   = 1.0 - 0.10 * mSMV;
+    } else if(uMatKind == 2){
+      // Pancreatic Body/Tail: same soft cobblestone lobules as Head Anterior!
+      vec2 vor = voronoiLobules(p * 0.24 + vec3(0.4, 1.1, -0.3));
+      float septa = smoothstep(0.02, 0.34, vor.y);
+      float dome = pow(clamp(1.0 - vor.x * 0.72, 0.0, 1.0), 1.35) * (0.35 + 0.65 * septa);
+      col = mix(col * vec3(0.75, 0.70, 0.66), col * vec3(1.08, 1.05, 1.00), septa);
+      bumpH = dome * 1.15;
+      bumpAmp = 0.44;
+      specAmt = 0.30;
+      specPow = 32.0;
+    } else if(uMatKind == 3){
+      // Duodenum / Classical Bowel C-loop: transverse circular serosal folds + recessed mucosal plicae inside open lumens!
+      float ang = atan(p.y + 4.0, p.x + 22.0);
+      float nWob = vnoise(p * 0.22) * 1.9;
+      float fold = 0.5 + 0.5 * sin(ang * 28.0 + nWob);
+      float fine = vnoise(p * 0.95);
+      if(gl_FrontFacing){
+        col = mix(col * 0.90, col * 1.07, fold * 0.75 + fine * 0.25);
+        bumpH = fold * 0.52 + fine * 0.16;
+        bumpAmp = 0.28;
+        specAmt = 0.32;
+        specPow = 30.0;
+      } else {
+        // Inside the open tubular proximal & distal bowel ends: mucosal plicae circulares & lumen depth shading!
+        float mucFold = 0.5 + 0.5 * sin(ang * 42.0 + nWob * 1.3);
+        col = mix(col * vec3(0.56, 0.46, 0.48), col * vec3(0.84, 0.72, 0.72), mucFold);
+        bumpH = mucFold * 0.65;
+        bumpAmp = 0.42;
+        specAmt = 0.18;
+        specPow = 18.0;
+      }
+    } else if(uMatKind == 4){
+      // Spleen: glossy deep-plum capsule with subtle mottled surface
+      float mottle = vnoise(p * 0.35);
+      col *= (0.90 + 0.18 * mottle);
+      bumpH = mottle * 0.22;
+      bumpAmp = 0.14;
+      specAmt = 0.38;
+      specPow = 42.0;
+    }
+
+    // Screen-space derivative bump-normal perturbation (zero UV distortion, 60fps single-eval!)
+    if(bumpAmp > 0.001){
+      vec3 dPosX = dFdx(vViewPos);
+      vec3 dPosY = dFdy(vViewPos);
+      vec3 r1 = cross(dPosY, N);
+      vec3 r2 = cross(N, dPosX);
+      float det = dot(dPosX, r1);
+      if(abs(det) > 1e-5){
+        vec3 surfGrad = sign(det) * (dFdx(bumpH) * r1 + dFdy(bumpH) * r2);
+        N = normalize(abs(det) * N - bumpAmp * 0.26 * surfGrad);
+      }
+    }
+
     float L = -0.42*N.x + 0.56*N.y + 0.71*N.z;
     float spec = max(0.0, -0.23*N.x + 0.30*N.y + 0.924*N.z);
     float rim = pow(1.0 - abs(N.z), 3.0);
-    float shade = vLight * (0.56 + 0.54 * max(-0.42, L) + 0.22 * pow(spec, 24.0) + 0.12 * rim);
+    float shade = vLight * aoMul * (0.55 + 0.55 * max(-0.42, L) + specAmt * pow(spec, specPow) + 0.12 * rim);
 
-    vec3 col = uColor;
-    int rid = int(floor(vRegion + 0.5));
+    // Apply departmental ink dyes OVER the sculpted bump texture (preserving cobble vs ragged SMA vs smooth SMV!)
     if(rid >= 1 && rid <= 6){
       if(uInkActive[rid] > 0.5){
-        col = mix(col, uInkColors[rid], 0.74);
+        float inkMix = (rid == 3) ? 0.78 : 0.72;
+        col = mix(col, uInkColors[rid], inkMix);
       } else if(uShowRegions == 1){
         float edge = fract((vLocalPos.x + vLocalPos.y + vLocalPos.z) * 0.25);
-        col = mix(col, vec3(0.95, 0.98, 0.98), rid == uHighlightRegion ? 0.35 : 0.08 * step(0.85, edge));
+        col = mix(col, vec3(0.95, 0.98, 0.98), rid == uHighlightRegion ? 0.35 : 0.07 * step(0.86, edge));
       }
       if(rid == uHighlightRegion){
         col = mix(col, vec3(0.66, 0.96, 0.85), 0.32);
@@ -766,7 +991,7 @@ function createWebGL2Renderer(canvas, meshes) {
       shade = max(shade, 0.95);
     }
 
-    float grain = 0.025 * sin(vLocalPos.x * 3.1 + vLocalPos.y * 2.7 + vLocalPos.z * 3.9);
+    float grain = (uMatKind == 0) ? (0.025 * sin(vLocalPos.x * 3.1 + vLocalPos.y * 2.7 + vLocalPos.z * 3.9)) : 0.0;
     if(uPieceHighlight == 1) col = mix(col, vec3(0.58, 0.98, 0.88), 0.20);
     float baseAlpha = uAlpha < 0.99 ? clamp(uAlpha + 0.36 * pow(1.0 - abs(N.z), 2.0), 0.14, 0.78) : 1.0;
     fragColor = vec4(col * (shade + grain), baseAlpha * uPieceAlpha);
@@ -1223,6 +1448,7 @@ function createWebGL2Renderer(canvas, meshes) {
     const drawOneMesh = (key, alpha, clipMode, clipAxis, clipVal, pieceShift, slabOnly = 0, slabRange = [0, 0], pieceScale = 1, piecePivot = [0, 0, 0], pieceAlpha = 1.0, pieceHighlight = 0) => {
       const m = meshes[key];
       const pat = key === 'Lesion' ? 1 : (key === 'Duct' || key === 'TailDuct') ? 2 : key === 'CBD' ? 3 : 0;
+      const matKind = key === 'Head' ? 1 : key === 'Body' ? 2 : (key === 'Duodenum' || key === 'Classical') ? 3 : key === 'Spleen' ? 4 : 0;
       gl.uniform3fv(gl.getUniformLocation(progMesh, 'uOffset'), partsOffset[key]);
       gl.uniform1f(gl.getUniformLocation(progMesh, 'uScaleMesh'), key === 'Lesion' ? lesionScale : 1);
       gl.uniform3fv(gl.getUniformLocation(progMesh, 'uPieceShift'), pieceShift);
@@ -1233,6 +1459,7 @@ function createWebGL2Renderer(canvas, meshes) {
       gl.uniform1f(gl.getUniformLocation(progMesh, 'uPieceAlpha'), pieceAlpha);
       gl.uniform1i(gl.getUniformLocation(progMesh, 'uPieceHighlight'), pieceHighlight);
       gl.uniform1i(gl.getUniformLocation(progMesh, 'uPattern'), pat);
+      gl.uniform1i(gl.getUniformLocation(progMesh, 'uMatKind'), matKind);
       gl.uniform1i(gl.getUniformLocation(progMesh, 'uClipMode'), clipMode);
       gl.uniform1i(gl.getUniformLocation(progMesh, 'uClipAxis'), clipAxis);
       gl.uniform1f(gl.getUniformLocation(progMesh, 'uClipVal'), clipVal);

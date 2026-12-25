@@ -93,8 +93,13 @@ body.phase-ink aside.left-rail{display:none!important}
 .wlc-go:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
 .wlc-go:disabled{opacity:.38;cursor:not-allowed;box-shadow:none}
 
-/* MERGED 02 SLICE & BLOCK DIVIDER */
-.sb-divider{margin-top:11px;padding-top:10px;border-top:1px solid var(--line)}
+/* 03 BLOCK: Quick clickable slice pills inside left Block rail */
+.blk-slice-pills{display:flex;flex-wrap:wrap;gap:5px}
+.blk-slice-pill{border:1.5px solid #c5d6d6;background:#f5faf9;color:var(--ink);border-radius:7px;padding:4px 8px;font:700 11px monospace;cursor:pointer;transition:all .14s}
+.blk-slice-pill:hover{border-color:var(--teal);background:#e6f5f0}
+.blk-slice-pill.active{border-color:var(--teal);background:var(--teal);color:#fff;box-shadow:0 2px 6px #0e7a7033}
+.blk-slice-pill.has-tum{border-color:#f472b6}
+.blk-slice-pill.active.has-tum{border-color:var(--teal)}
 
 /* LIVE 3D KNIFE TELEMETRY CARD IN LEFT RAIL (NO SLIDER!) */
 .knife-live-card{background:linear-gradient(160deg,#fffbeb,#fef3c7);border:1.5px solid #f59e0b;border-radius:9px;padding:9px 10px;box-shadow:0 3px 12px #f59e0b1f}
@@ -233,8 +238,18 @@ section.center-stage{display:flex;flex-direction:column;min-width:0;min-height:0
 #stage.tray-focus-mode #parallel-bar,#stage.tray-focus-mode #btn-return-3d,#stage.tray-focus-mode #cut-plane-pop,#stage.tray-focus-mode #pop-leader,#stage.tray-focus-mode #shave-targets,#stage.parallel-mode #shave-targets{display:none!important}
 #parallel-bar .par-stow-btn{background:linear-gradient(135deg,#10b981,#0d9488);color:#fff;border:0;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 0 12px #10b98155}
 #parallel-bar .par-stow-btn:hover{filter:brightness(1.1)}
+#parallel-bar .par-blk-btn{background:linear-gradient(135deg,#0284c7,#0e7a70);color:#fff;border:0;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 0 12px #0284c744}
+#parallel-bar .par-blk-btn:hover{filter:brightness(1.1)}
 #parallel-bar .par-exit-btn{background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;border:0;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700;cursor:pointer}
 #parallel-bar .par-exit-btn:hover{filter:brightness(1.08)}
+
+/* FLOATING LIVE REPLAY HUD BAR (Watch deterministic replay right on the 3D board!) */
+#replay-hud{position:absolute;top:54px;left:50%;transform:translateX(-50%);z-index:24;display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:#071b22f5;border:1.5px solid #34d399cc;color:#e6faf5;font-size:11.5px;backdrop-filter:blur(8px);box-shadow:0 0 22px #10b98155,0 10px 28px #0008;white-space:nowrap}
+.rh-badge{font:800 9.5px/1 ui-monospace,monospace;letter-spacing:.8px;padding:4px 7px;border-radius:999px;background:#10b981;color:#04241a}
+#rh-status{font:600 11.5px/1.2 ui-monospace,monospace;color:#c7f9ea;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+.rh-btn{border:1px solid #3b6b74;background:#0f2e37;color:#e2f5f4;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer}
+.rh-btn:hover{border-color:#94ffaf;background:#16424e;color:#fff}
+.rh-btn.primary{background:#0e7a70;border-color:#5eead4;color:#fff}
 
 /* BIG BOLD RETURN TO 3D VIEW BUTTON NEAR SPECIMEN (FACE A / FACE B VIEWS) */
 #btn-return-3d{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);z-index:14;display:inline-flex;align-items:center;gap:8px;padding:11px 22px;border-radius:999px;border:2px solid #fde68a;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;font-size:14px;font-weight:800;letter-spacing:.35px;cursor:pointer;box-shadow:0 0 24px #f59e0b77,0 10px 28px #0008;transition:transform .16s,filter .16s}
@@ -246,7 +261,7 @@ section.center-stage{display:flex;flex-direction:column;min-width:0;min-height:0
 #cut-plane-pop.show{display:flex}
 .cpp-head{display:flex;align-items:center;gap:6px;font:700 11px monospace;color:#a7f3d0;letter-spacing:.3px}
 .cpp-dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 8px #34d399;flex-shrink:0}
-.cpp-note{font-size:10.5px;color:#fde68a;background:#451a03aa;border:1px solid #f59e0b66;border-radius:6px;padding:4px 7px;line-height:1.35}
+.cpp-note{font-size:10.5px;color:#bae6fd;background:#0a2a38d9;border:1px solid #38bdf866;border-radius:6px;padding:5px 7px;line-height:1.38}
 .cpp-actions{display:flex;flex-wrap:wrap;gap:6px}
 .cpp-btn{flex:1 1 auto;border:0;border-radius:7px;padding:6px 10px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:transform .14s,filter .14s}
 .cpp-btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
@@ -475,6 +490,9 @@ aside.right-rail{
 #review-modal,#reset-warn-modal,#thick-slice-modal,#enface-warn-modal{position:fixed;inset:0;z-index:60;background:#0a1c21b8;display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(3px)}
 #reset-warn-modal,#thick-slice-modal,#enface-warn-modal{z-index:75}
 .warn-modal-box{background:#fff;border-radius:13px;border:2px solid #f59e0b;max-width:430px;width:100%;padding:16px 18px;box-shadow:0 0 24px #f59e0b44,0 20px 50px #0007}
+.tip-modal-box{background:#fff;border-radius:13px;border:2px solid #14b8a6;max-width:468px;width:100%;padding:16px 18px;box-shadow:0 0 24px #14b8a633,0 20px 50px #0007}
+.tip-icon{width:34px;height:34px;border-radius:50%;background:#e6f7f5;color:#0e7a70;border:1.5px solid #2dd4bf;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+.tsm-dismiss-chk{margin:0 0 13px!important;padding:6px 9px;border-radius:7px;background:#f3f9f8;border:1px solid #d5e6e4;color:#335054;font-size:12px!important}
 .wm-head{display:flex;align-items:center;gap:10px}
 .wm-icon{width:34px;height:34px;border-radius:50%;background:#fef3c7;color:#b45309;border:1.5px solid #f59e0b;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;flex-shrink:0}
 .modal-box{background:#fff;border-radius:14px;border:1px solid var(--line);max-width:960px;width:100%;max-height:88dvh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px #0006}

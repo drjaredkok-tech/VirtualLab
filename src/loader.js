@@ -444,7 +444,7 @@ function startVectorLoadingScreen(onReadyToReveal) {
     finish() {
       workDone = true;
       if (progBar) progBar.style.width = '100%';
-      if (progTxt) progTxt.textContent = 'Ready · RCPath G091 Cut-Up Lab';
+      if (progTxt) progTxt.textContent = 'Ready · Virtual Dissector (RCPath G091)';
     },
   };
 }

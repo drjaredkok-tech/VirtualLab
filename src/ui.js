@@ -72,7 +72,8 @@
   const state = {
     mode: 1, // 1 = Classical Whipple
     sessionMode: 'learn', // 'learn' | 'assessment'
-    phase: 'ink', // 'ink' | 'slice' (02 Slice & Block unified)
+    phase: 'ink', // 'ink' | 'slice' | 'block' (3-step workflow)
+    hideThickReminder: (() => { try { return localStorage.getItem('vd_hide_thick_reminder') === '1'; } catch (_) { return false; } })(),
     preBegin: true, // Hide side panels until user picks Specimen Setup / Landmarks & clicks BEGIN
     onboardingChoice: null, // 'tutorial' | 'education' | 'explore'
     knifeHeld: false, // Physical 3D PM40 knife picked up from bench cradle
@@ -1257,7 +1258,7 @@
       }
     }
 
-    const activeDraft = (!state.preBegin && !inReconPiP && state.phase === 'slice' && parallelSlice && state.blockPlacing) ? state.draft : null;
+    const activeDraft = (!state.preBegin && !inReconPiP && state.phase === 'block' && parallelSlice && state.blockPlacing) ? state.draft : null;
 
     // Highlight slab in Reconstructed Top-Right PiP window!
     let highlightSlabRange = null;
@@ -1876,7 +1877,7 @@
     state.blockPosLocked = false;
     stage.classList.remove('parallel-mode', 'mode-block');
     updateSliceRange();
-    if (!wasHeld && state.phase === 'slice') {
+    if (!wasHeld && (state.phase === 'slice' || state.phase === 'block')) {
       state.activeSliceId = null;
     }
     if (!skipCamReset) {
@@ -1946,7 +1947,7 @@
   }
 
   function armBlockPlacement(on) {
-    if (!state.parallelSliceId || state.phase !== 'slice') {
+    if (!state.parallelSliceId || state.phase !== 'block') {
       state.blockPlacing = false;
       state.blockPosLocked = false;
       stage.classList.remove('mode-block');
@@ -2014,10 +2015,10 @@
     if (isSlice && sl) {
       const thick = Math.round((sl.hi - sl.lo) * 10) / 10;
       $('#cpp-title').textContent = `${sl.id} · ${thick.toFixed(1)} mm (${sl.axis === 'axial' ? 'Y' : 'X'} ${sl.lo >= 0 ? '+' : ''}${sl.lo.toFixed(1)}..${sl.hi >= 0 ? '+' : ''}${sl.hi.toFixed(1)})`;
-      const isThick = thick > 5.5;
+      const isThick = thick > RCPATH_MAX_SLICE_MM && !state.hideThickReminder;
       $('#cpp-note').classList.toggle('hidden', !isThick);
       const thickStr = String(Number(thick.toFixed(1)));
-      if (isThick) $('#cpp-note').textContent = `TOO LARGE! ${thickStr} mm. RCPath G091 recommends 3–5 mm.`;
+      if (isThick) $('#cpp-note').textContent = `Just so you know: ${thickStr} mm slice — RCPath G091 recommends 3–5 mm.`;
       $('#btn-cut-inspect').classList.remove('hidden');
       $('#btn-cut-face-b').classList.add('hidden');
       $('#btn-cut-face-a').classList.add('hidden');
@@ -2169,7 +2170,7 @@
     $('#sgi-btn-sample').onclick = () => {
       state.blockSource = sl.id;
       setTrayFocusMode(false);
-      if (state.phase !== 'slice') setPhase('slice');
+      if (state.phase !== 'block') setPhase('block');
       enterParallelSlice(sl.id, 'B', true);
     };
     $('#sgi-btn-3d').onclick = () => {
@@ -2184,7 +2185,7 @@
     $('#sg-heading').textContent = `Serial Slices Bench Tray (${state.slices.length})`;
     if (!state.slices.length) {
       $('#sg-inspector').classList.remove('show');
-      grid.innerHTML = '<div style="color:#9ac0c5;font-size:12px;padding:10px">No serial slices cut yet. Pick up the P40 knife in <b>02 Slice &amp; Block</b> to slice the specimen.</div>';
+      grid.innerHTML = '<div style="color:#9ac0c5;font-size:12px;padding:10px">No serial slices cut yet. Pick up the 3D PM40 knife in <b>02 Slice</b> to slice the specimen.</div>';
       return;
     }
     renderSelectedTrayInspector();
@@ -2208,7 +2209,7 @@
         e.stopPropagation();
         state.blockSource = sl.id;
         setTrayFocusMode(false);
-        if (state.phase !== 'slice') setPhase('slice');
+        if (state.phase !== 'block') setPhase('block');
         enterParallelSlice(sl.id, 'B', true);
       };
       // Clicking a slice in Tray View DOES NOT close Tray View — it pins its cut-plane highlight in the top-right 3D PiP & opens interactive hover labels!
@@ -2222,25 +2223,29 @@
     });
   }
 
-  // 2-Step Workflow Phase Switching (01 Ink <-> 02 Slice & Block)
+  // 3-Step Workflow Phase Switching (01 Ink → 02 Slice → 03 Block)
   function setPhase(phase) {
     const prevPhase = state.phase;
-    const next = phase === 'ink' ? 'ink' : 'slice';
+    const next = (phase === 'ink' || phase === 'slice' || phase === 'block') ? phase : 'ink';
     state.phase = next;
     document.body.classList.toggle('phase-ink', next === 'ink');
-    if (next !== 'slice' && state.trayFocusMode) setTrayFocusMode(false);
+    document.body.classList.toggle('phase-block', next === 'block');
+    if (next === 'ink' && state.trayFocusMode) setTrayFocusMode(false);
     if (next !== 'slice' && state.boardSlicesActive) {
       state.boardSlicesActive = false;
       state.boardPieces = null;
     }
     if (next !== 'slice') {
       state.knifeHeld = false;
-      state.blockPlacing = false;
-      state.blockPosLocked = false;
       state.faceViewMode = null;
       state.smartMenuSegUid = null;
       state.hoveredPickId = 0;
-      stage.classList.remove('piece-hover', 'mode-knife', 'mode-block');
+      stage.classList.remove('piece-hover', 'mode-knife');
+    }
+    if (next !== 'block') {
+      state.blockPlacing = false;
+      state.blockPosLocked = false;
+      stage.classList.remove('mode-block');
     }
     if (next !== 'slice' && state.heldSliceId) {
       const sl = state.slices.find(s => s.id === state.heldSliceId);
@@ -2248,7 +2253,7 @@
       state.boardSegs = state.boardSegs.filter(s => s.sliceId !== state.heldSliceId);
       state.heldSliceId = null;
       state.flyingSlab = null;
-      state.activeSliceId = null;
+      if (next !== 'block') state.activeSliceId = null;
     }
     if (next === 'ink' && state.parallelSliceId) {
       state.parallelSliceId = null;
@@ -2259,12 +2264,24 @@
       setView('3D');
     }
     stage.classList.toggle('mode-ink', next === 'ink');
-    stage.classList.toggle('mode-block', next === 'slice' && Boolean(state.parallelSliceId && state.blockPlacing));
+    stage.classList.toggle('mode-block', next === 'block' && Boolean(state.parallelSliceId && state.blockPlacing));
 
     if (next === 'slice') {
       state.activeSliceId = state.parallelSliceId || state.heldSliceId || null;
       updateSliceRange();
       updateKnifeContour();
+    } else if (next === 'block') {
+      // Entering 03 Block automatically brings up Slice View when slices exist!
+      if (state.trayFocusMode) setTrayFocusMode(false);
+      if (state.slices.length) {
+        const cur = state.slices.find(s => s.id === state.parallelSliceId)
+          || state.slices.find(s => s.id === state.blockSource)
+          || state.slices.find(s => s.data && s.data.hasTumour)
+          || state.slices[0];
+        if (cur && state.parallelSliceId !== cur.id) {
+          enterParallelSlice(cur.id, 'B', false);
+        }
+      }
     }
     updateStageBanner();
     syncAllUI();
@@ -2274,6 +2291,8 @@
       triggerBottlesPlop();
     } else if (next === 'slice') {
       smoothReveal($('#panel-slice'));
+    } else if (next === 'block') {
+      smoothReveal($('#panel-block'));
     }
     scheduleRender();
   }
@@ -2579,7 +2598,7 @@
     $('#slice-pos-out').value = `${state.sliceAxis === 'axial' ? 'Y' : 'X'} = ${state.slicePos >= 0 ? '+' : ''}${state.slicePos.toFixed(1)} mm`;
   }
 
-  function commitSingleKnifeCut(cutCoordOverride, axisOverride, recordUndo = true, autoStow = false) {
+  function commitSingleKnifeCut(cutCoordOverride, axisOverride, recordUndo = true, autoStow = false, suppressLog = false) {
     if (state.gap > 0) return { kind: 'blocked' };
     const axis = axisOverride || state.sliceAxis;
     const c = cutCoordOverride !== undefined ? cutCoordOverride : state.slicePos;
@@ -2654,7 +2673,7 @@
           }, { undoType: 'cut', coord: c, axis });
         }
       }
-      logEvent('knife_cut_first', { axis, coordMm: Number(c.toFixed(1)) });
+      if (!suppressLog) logEvent('knife_cut_first', { axis, coordMm: Number(c.toFixed(1)) });
       updateKnifeContour();
       updateStageBanner();
       syncAllUI();
@@ -2754,7 +2773,7 @@
       }, { undoType: 'slice', cutVal: c, axis });
     }
 
-    if (primarySlice) {
+    if (primarySlice && !suppressLog) {
       logEvent('slice', { sliceId: primarySlice.id, axis, coordMm: Number(c.toFixed(1)), thicknessMm: primarySlice.thickness, structures: primarySlice.data.detectedTags });
     }
     updateSliceStripUI();
@@ -2806,15 +2825,17 @@
       return;
     }
 
-    // RCPath G091 / ICCR guideline check: axial slices > 5.5 mm show a helpful thickness tip with Acknowledge button!
+    // RCPath G091 / ICCR gentle "Just so you know" slice thickness reminder (dismissible with "Don't show me this again")
     const thick = Math.round((sl.hi - sl.lo) * 10) / 10;
-    if (!bypassThickTip && thick > RCPATH_MAX_SLICE_MM) {
+    if (!bypassThickTip && !state.hideThickReminder && thick > RCPATH_MAX_SLICE_MM) {
       state.pendingThickStow = { sliceId: sl.id, onDone };
       const thickStr = String(Number(thick.toFixed(1)));
-      $('#tsm-title').textContent = `TOO LARGE! ${thickStr} mm. RCPath G091 recommends 3–5 mm.`;
-      $('#tsm-msg').innerHTML = `<b>RCPath G091</b> &amp; ICCR axial slicing guidelines recommend <b>3–5 mm</b> serial slices perpendicular to the duodenum so formalin penetrates evenly and closest margin involvement (&lt;1 mm) is not missed between cuts. You can thin <b>${sl.id}</b> in Slice View, keep it on the board, or acknowledge and move it to the tray anyway.`;
+      const hideChk = $('#chk-tsm-hide');
+      if (hideChk) hideChk.checked = false;
+      $('#tsm-title').textContent = `Just so you know — ${thickStr} mm slice`;
+      $('#tsm-msg').innerHTML = `<b>RCPath G091</b> &amp; ICCR axial slicing guidelines recommend <b>3–5 mm</b> serial slices perpendicular to the duodenum so formalin penetrates evenly and closest margin involvement (&lt;1 mm) is not missed between cuts. You can thin <b>${sl.id}</b> in Slice View, keep it on the board, or move it straight to the tray.`;
       $('#thick-slice-modal').classList.remove('hidden');
-      smoothReveal($('#thick-slice-modal .warn-modal-box'));
+      smoothReveal($('#thick-slice-modal .tip-modal-box'));
       return;
     }
 
@@ -3084,7 +3105,7 @@
         state.thinAnimInFlight = false;
         $('#parallel-bar-label').textContent = `Parallel Slice Stage · ${sl.id} (${sl.thickness.toFixed(1)} mm)`;
         syncParallelThinKnife(sl);
-        logEvent('thin_slice', { sliceId: sl.id, newThicknessMm: sl.thickness, boardSliceId: secondSlice.id });
+        logEvent('thin_slice', { sliceId: sl.id, cutCoordMm: Number(c.toFixed(1)), newThicknessMm: sl.thickness, boardSliceId: secondSlice.id });
         updateSliceStripUI();
         syncAllUI();
         scheduleRender();
@@ -3242,7 +3263,7 @@
     boardAnimRaf = requestAnimationFrame(tick);
   }
 
-  function autoBreadSlice8() {
+  function autoBreadSlice8(skipReconAnim = false) {
     if (state.gap > 0 || state.heldSliceId || state.stowingInFlight) return;
     const { head } = getProcedureFlags();
     // 9 single knife planes produce 8 contiguous 5 mm bread-slices (S1..S8) with zero residual slivers!
@@ -3254,16 +3275,18 @@
     state.knifeRoll = axis === 'axial' ? 0 : pi / 2;
     let added = 0;
     for (const c of cutPlanes) {
-      const res = commitSingleKnifeCut(c, axis, false, true);
+      const res = commitSingleKnifeCut(c, axis, false, true, true);
       if (res && res.kind === 'slice') added++;
     }
     if (added) {
       const tumSlice = state.slices.find(s => s.data.hasTumour) || state.slices[Math.floor(state.slices.length / 2)];
       if (tumSlice) state.blockSource = tumSlice.id;
       logEvent('auto_bread_slice', { axis, count: state.slices.length });
-      // Pull all stowed slices cleanly onto the board with separation distance!
-      setView('3D');
-      animateBoardReconstruction(true);
+      if (!skipReconAnim) {
+        // Pull all stowed slices cleanly onto the board with separation distance!
+        setView('3D');
+        animateBoardReconstruction(true);
+      }
     }
     syncAllUI();
     scheduleRender();
@@ -3302,20 +3325,20 @@
   }
 
   function updateSliceStripUI() {
-    const show = !state.preBegin && state.phase === 'slice' && !state.trayFocusMode;
+    const show = !state.preBegin && (state.phase === 'slice' || state.phase === 'block') && !state.trayFocusMode;
     $('#slice-strip').classList.toggle('hidden', !show);
     if (state.trayFocusMode) renderSliceGallery();
     if (!show) return;
 
     const assessBlind = state.sessionMode === 'assessment' && !state.reviewRevealed;
-    // Tray holds ONLY stowed slices (object permanence: a held slice stays on the board until "Move to tray" lands it here!)
-    const traySlices = state.slices.filter(s => s.stowed);
+    // Tray holds stowed slices (plus all cut slices in 03 Block so every slice is one click away!)
+    const traySlices = state.phase === 'block' ? state.slices : state.slices.filter(s => s.stowed);
     $('#slice-count').textContent = String(traySlices.length);
 
-    // "Move slices to board" button inside the Slices panel
+    // "Move slices to board" button inside the Slices panel (02 Slice only)
     const boardBtn = $('#btn-slices-to-board');
     if (boardBtn) {
-      boardBtn.classList.remove('hidden');
+      boardBtn.classList.toggle('hidden', state.phase !== 'slice');
       boardBtn.disabled = traySlices.length === 0 || Boolean(state.heldSliceId) || state.stowingInFlight;
       boardBtn.classList.toggle('active', state.boardSlicesActive);
       boardBtn.textContent = state.boardSlicesActive ? '← Stow slices to tray' : '⇄ Move slices to board';
@@ -3325,7 +3348,7 @@
     wrap.replaceChildren();
 
     if (!traySlices.length) {
-      wrap.innerHTML = '<div style="color:#8eb4ba;font-size:11.5px;padding:6px 2px">No stowed slices yet — pick up the <b>P40 knife</b> &amp; commit a slice, or use <b>Auto 8-slice</b>.</div>';
+      wrap.innerHTML = '<div style="color:#8eb4ba;font-size:11.5px;padding:6px 2px">No stowed slices yet — pick up the <b>3D PM40 knife</b> in <b>02 Slice</b>, or use <b>Auto 8-slice</b>.</div>';
       return;
     }
 
@@ -3449,16 +3472,16 @@
     });
   }
 
-  function addEnFaceBlock(spec, recordUndo = true, skipCamMove = false) {
+  function addEnFaceBlock(spec, recordUndo = true, skipCamMove = false, replayEv = null) {
     const existing = state.blocks.find(b => b.enFaceKey === spec.key);
     if (existing) {
-      selectBlock(existing.cassette);
+      if (!state.replaying) selectBlock(existing.cassette);
       return;
     }
     const prevDone = getFulfilledG091Set();
-    const cid = nextSequentialBlockKey();
-    const cas = CASSETTE_TYPES[state.cassetteKey];
-    const rationale = state.sessionMode === 'assessment' ? $('#ef-rationale').value.trim() : '';
+    const cid = (replayEv && replayEv.cassette) ? replayEv.cassette : nextSequentialBlockKey();
+    const cas = CASSETTE_TYPES[(replayEv && replayEv.cassetteType && CASSETTE_TYPES[replayEv.cassetteType]) ? replayEv.cassetteType : state.cassetteKey];
+    const rationale = replayEv ? (replayEv.rationale || '') : (state.sessionMode === 'assessment' ? $('#ef-rationale').value.trim() : '');
     const blk = {
       cassette: cid,
       isEnFace: true,
@@ -3494,16 +3517,19 @@
     scheduleRender();
   }
 
-  function addSliceBlock(recordUndo = true) {
+  function addSliceBlock(recordUndo = true, replayEv = null) {
     const sl = getActiveSlice();
     if (!sl) return;
     const prevDone = getFulfilledG091Set();
     const a = analyzeBlockOnCutFace(sl.data, state.draft.centreUVmm, state.draft.sizeMm, state.draft.rotationDeg, state.inkHexMap);
     const maxOv = state.blocks.reduce((mx, b) => Math.max(mx, computeBlockOverlap(state.draft, b)), 0);
-    const cas = CASSETTE_TYPES[state.cassetteKey];
+    const cas = CASSETTE_TYPES[(replayEv && replayEv.cassetteType && CASSETTE_TYPES[replayEv.cassetteType]) ? replayEv.cassetteType : state.cassetteKey];
 
     let intent, rationale = '';
-    if (state.sessionMode === 'learn') {
+    if (replayEv) {
+      intent = replayEv.intent || a.autoIntent;
+      rationale = replayEv.rationale || '';
+    } else if (state.sessionMode === 'learn') {
       intent = a.autoIntent;
     } else {
       const [, gIntent] = $('#blk-intent').value.split('|');
@@ -3512,7 +3538,7 @@
     }
 
     // Sequential Specimen A block key: A1, A2, A3, A4, A5...
-    const cid = nextSequentialBlockKey();
+    const cid = (replayEv && replayEv.cassette) ? replayEv.cassette : nextSequentialBlockKey();
 
     const blk = {
       cassette: cid,
@@ -3575,7 +3601,7 @@
     state.selectedBlockId = cid;
     const blk = state.blocks.find(b => b.cassette === cid);
     if (blk) {
-      if (state.phase !== 'slice') setPhase('slice');
+      if (state.phase !== 'block') setPhase('block');
       if (blk.isEnFace) {
         state.blockSource = 'enface';
         if (state.parallelSliceId) exitParallelSlice(true);
@@ -3613,8 +3639,30 @@
       });
     }
 
+    // Sync 03 Block slice picker & no-slices prompt
+    const hasSlices = state.slices.length > 0;
+    $('#block-no-slices-msg').classList.toggle('hidden', hasSlices);
+    $('#block-slice-picker').classList.toggle('hidden', !hasSlices);
+    if (hasSlices) {
+      $('#blk-slice-count').textContent = String(state.slices.length);
+      const pillsWrap = $('#block-slice-pills');
+      pillsWrap.replaceChildren();
+      const assessBlind = assess && !state.reviewRevealed;
+      state.slices.forEach(sl => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const isAct = state.parallelSliceId === sl.id;
+        const hasTum = !assessBlind && sl.data && sl.data.hasTumour;
+        b.className = 'blk-slice-pill' + (isAct ? ' active' : '') + (hasTum ? ' has-tum' : '');
+        b.textContent = sl.id + (hasTum ? ' •' : '');
+        b.title = `${sl.id} (${(sl.thickness || (sl.hi - sl.lo)).toFixed(1)} mm${hasTum ? ' · tumour' : ''})`;
+        b.onclick = () => enterParallelSlice(sl.id, 'B', false);
+        pillsWrap.append(b);
+      });
+    }
+
     const parSl = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
-    const showSliceBlockUI = Boolean(!state.preBegin && state.phase === 'slice' && parSl && !state.trayFocusMode);
+    const showSliceBlockUI = Boolean(!state.preBegin && state.phase === 'block' && parSl && !state.trayFocusMode);
     $('#blocks-slice-controls').classList.toggle('hidden', !showSliceBlockUI);
     $('#slice-block-bar').classList.toggle('hidden', !showSliceBlockUI);
     if (!showSliceBlockUI || !parSl) return;
@@ -3674,10 +3722,10 @@
     $('#btn-del-block').classList.toggle('hidden', !state.selectedBlockId);
   }
 
-  // Persistent Block Tray (Detach button visible in 02 Slice & Block!)
+  // Persistent Block Tray (Detach button visible ONLY in 03 Block!)
   function updateTrayUI() {
     $('#tray-count').textContent = String(state.blocks.length);
-    $('#btn-popout').classList.toggle('hidden', state.preBegin || state.phase !== 'slice');
+    $('#btn-popout').classList.toggle('hidden', state.preBegin || state.phase !== 'block');
     const wrap = $('#tray-cards');
     if (!state.blocks.length) {
       wrap.innerHTML = '<div class="tray-empty">No blocks sampled yet.</div>';
@@ -3714,7 +3762,7 @@
       const w = window.open('', 'SpecimenBlockTray', 'width=460,height=640');
       if (!w) { alert('Pop-up blocked — using the docked in-page block tray.'); return; }
       state.popoutWin = w;
-      w.document.title = 'Specimen Lab · Block Tray';
+      w.document.title = 'Virtual Dissector · Block Tray';
       w.document.body.style.cssText = 'margin:0;background:#0c2026;color:#e6f5f4;font:13px/1.45 -apple-system,Arial,sans-serif;padding:14px';
       w.selectFromPopout = cid => selectBlock(cid);
       syncPopoutTray();
@@ -3917,35 +3965,120 @@
     $('#log-box').textContent = JSON.stringify(state.events, null, 2);
   }
 
+  function setReplayStatusText(msg) {
+    $('#replay-status').textContent = msg;
+    if ($('#rh-status')) $('#rh-status').textContent = msg;
+  }
+
+  function setReplayPlayLabels(paused) {
+    const lbl = paused ? '▶ Resume' : '⏸ Pause';
+    $('#btn-replay-play').textContent = lbl;
+    if ($('#rh-play')) $('#rh-play').textContent = lbl;
+  }
+
   function applyReplayEvent(ev) {
+    const exitParQuiet = () => {
+      if (state.parallelSliceId) {
+        state.parallelSliceId = null;
+        state.parThinPos = null;
+        state.parallelPieces = null;
+        state.thinAnimInFlight = false;
+        stage.classList.remove('parallel-mode', 'mode-block');
+      }
+    };
+
     if (ev.action === 'ink') {
+      exitParQuiet();
+      state.phase = 'ink';
+      document.body.classList.add('phase-ink');
+      document.body.classList.remove('phase-block');
       const r = SURFACE_REGIONS.find(x => x.key === ev.surface);
       if (r) paintRegion(r.id, ev.colourHex, false);
     } else if (ev.action === 'ink_auto_all') {
+      exitParQuiet();
+      state.phase = 'ink';
+      document.body.classList.add('phase-ink');
+      document.body.classList.remove('phase-block');
       SURFACE_REGIONS.forEach(r => { state.inkHexMap[r.id] = state.sopColors[r.id].hex; });
       refreshAllSliceTextures();
     } else if (ev.action === 'ink_clear') {
       state.inkHexMap = {};
       refreshAllSliceTextures();
+    } else if (ev.action === 'cassette_change') {
+      if (ev.cassetteType && CASSETTE_TYPES[ev.cassetteType]) {
+        state.cassetteKey = ev.cassetteType;
+        $('#sel-cassette').value = ev.cassetteType;
+      }
     } else if (ev.action === 'knife_cut_first' || ev.action === 'slice') {
+      exitParQuiet();
+      state.phase = 'slice';
+      document.body.classList.remove('phase-ink', 'phase-block');
       state.gap = 0;
-      commitSingleKnifeCut(ev.coordMm, ev.axis, false, true);
+      commitSingleKnifeCut(ev.coordMm, ev.axis, false, true, true);
+      // Visually balance cut stumps so the split is visible on the 3D board during replay!
+      const bal = computeBalancedTargets(state.boardSegs, null);
+      for (const s of state.boardSegs) { const t = bal.get(s.uid); if (t) s.shift = [...t]; }
+    } else if (ev.action === 'thin_slice') {
+      const sl = state.slices.find(s => s.id === ev.sliceId);
+      if (sl && ev.cutCoordMm !== undefined) {
+        const c = ev.cutCoordMm;
+        const oldLo = sl.lo, oldHi = sl.hi, axis = sl.axis;
+        if (c > oldLo + 0.4 && c < oldHi - 0.4) {
+          const buildMid = (lo, hi) => {
+            const mid = (lo + hi) * 0.5;
+            return { mid, data: buildCutFaceData(meshes, getActiveDrawList(), getLesionScale(), getPartsOffset(), axis, mid, state.inkHexMap, state.sessionMode === 'assessment') || sl.data };
+          };
+          const hiInfo = buildMid(c, oldHi);
+          sl.lo = c; sl.hi = oldHi; sl.cutVal = hiInfo.mid;
+          sl.thickness = Math.round((oldHi - c) * 10) / 10;
+          sl.data = hiInfo.data; sl.thumb = hiInfo.data.makeSliceThumb();
+          renderer.uploadSliceTexture(sl.id, sl.data.canvas);
+          const loInfo = buildMid(oldLo, c);
+          const sec = {
+            id: ev.boardSliceId || ('S' + state.nextSliceNum++),
+            axis, cutVal: loInfo.mid, lo: oldLo, hi: c, lastCutCoord: c,
+            thickness: Math.round((c - oldLo) * 10) / 10, stowed: true,
+            data: loInfo.data, thumb: loInfo.data.makeSliceThumb(),
+            ringLines: computePlaneRingLines(axis, loInfo.mid),
+          };
+          if (ev.boardSliceId) {
+            const num = parseInt(String(ev.boardSliceId).replace(/\D+/g, ''), 10);
+            if (num >= state.nextSliceNum) state.nextSliceNum = num + 1;
+          }
+          state.slices.push(sec);
+          renderer.uploadSliceTexture(sec.id, sec.data.canvas);
+        }
+      }
     } else if (ev.action === 'auto_bread_slice') {
-      autoBreadSlice8();
+      exitParQuiet();
+      state.phase = 'slice';
+      document.body.classList.remove('phase-ink', 'phase-block');
+      state.gap = 0;
+      if (!state.slices.length) autoBreadSlice8(true);
+      const bal = computeBalancedTargets(state.boardSegs, null);
+      for (const s of state.boardSegs) { const t = bal.get(s.uid); if (t) s.shift = [...t]; }
     } else if (ev.action === 'block_enface') {
+      exitParQuiet();
+      state.phase = 'slice';
+      document.body.classList.remove('phase-ink', 'phase-block');
       const sp = getEnFaceSpecs().find(s => s.key === ev.target);
-      if (sp) addEnFaceBlock(sp, false);
+      if (sp) addEnFaceBlock(sp, false, false, ev);
     } else if (ev.action === 'block') {
       const sl = state.slices.find(s => s.id === ev.sliceId);
       if (sl) {
+        state.phase = 'block';
+        document.body.classList.remove('phase-ink');
+        document.body.classList.add('phase-block');
+        if (ev.cassetteType && CASSETTE_TYPES[ev.cassetteType]) state.cassetteKey = ev.cassetteType;
+        // Enter Slice View FIRST so enterParallelSlice does NOT overwrite the recorded centreUVmm & sizeMm!
+        enterParallelSlice(sl.id, ev.face && ev.face.endsWith('-A') ? 'A' : 'B', false);
         state.blockSource = sl.id;
         state.draft.sliceId = sl.id;
-        state.draft.face = ev.face;
-        state.draft.centreUVmm = [...ev.centreUVmm];
-        state.draft.sizeMm = [...ev.sizeMm];
-        state.draft.rotationDeg = ev.rotationDeg;
-        focusSlice(sl.id, ev.face.endsWith('-A') ? 'A' : 'B', true);
-        addSliceBlock(false);
+        state.draft.face = ev.face || `${sl.id}-B`;
+        state.draft.centreUVmm = Array.isArray(ev.centreUVmm) ? [...ev.centreUVmm] : state.draft.centreUVmm;
+        state.draft.sizeMm = Array.isArray(ev.sizeMm) ? [...ev.sizeMm] : state.draft.sizeMm;
+        state.draft.rotationDeg = ev.rotationDeg || 0;
+        addSliceBlock(false, ev);
       }
     } else if (ev.action === 'remove_block') {
       state.blocks = state.blocks.filter(b => b.cassette !== ev.cassette);
@@ -3964,32 +4097,101 @@
     scheduleRender();
   }
 
+  function stopReplayToReview() {
+    if (state.replayTimer) { clearInterval(state.replayTimer); state.replayTimer = null; }
+    state.replaying = false;
+    $('#replay-hud').classList.add('hidden');
+    $('#btn-replay-play').textContent = '▶ Replay attempt';
+    $('#review-modal').classList.remove('hidden');
+  }
+
   function startReplay(singleStep) {
-    const actionable = state.events.filter(e => ['ink', 'ink_auto_all', 'ink_clear', 'lock_ink', 'knife_cut_first', 'slice', 'auto_bread_slice', 'block_enface', 'block', 'remove_block', 'undo'].includes(e.action));
-    if (!actionable.length) { $('#replay-status').textContent = 'No actions recorded yet.'; return; }
+    const actionable = state.events.filter(e => [
+      'ink', 'ink_auto_all', 'ink_clear', 'lock_ink', 'cassette_change',
+      'knife_cut_first', 'slice', 'thin_slice', 'auto_bread_slice',
+      'block_enface', 'block', 'remove_block', 'undo',
+    ].includes(e.action));
+    if (!actionable.length) { setReplayStatusText('No actions recorded yet.'); return; }
+
+    // Dismiss review modal to a floating Replay HUD so you can watch the 3D specimen replay live!
+    $('#review-modal').classList.add('hidden');
+    $('#replay-hud').classList.remove('hidden');
+
     if (!state.replaying) {
-      state.replaying = true; state.replayIdx = 0;
+      if (segAnimRaf) { cancelAnimationFrame(segAnimRaf); segAnimRaf = 0; }
+      if (boardAnimRaf) { cancelAnimationFrame(boardAnimRaf); boardAnimRaf = 0; }
+      if (thinAnimRaf) { cancelAnimationFrame(thinAnimRaf); thinAnimRaf = 0; }
+      if (waferAnimRaf) { cancelAnimationFrame(waferAnimRaf); waferAnimRaf = 0; }
+      state.replaying = true;
+      state.replayIdx = 0;
       state.inkHexMap = {};
-      state.slices = []; state.activeSliceId = null; state.isolatePiece = null;
-      state.blocks = []; state.groupCounters = {}; state.selectedBlockId = null;
-      syncAllUI(); scheduleRender();
+      state.gap = 0; $('#gap').value = '0'; $('#amount').value = '0%';
+      state.boardSegs = [];
+      state.nextSegId = 1;
+      state.nextSliceNum = 1;
+      state.openCuts = [];
+      state.lastCutCoord = null;
+      state.faceViewMode = null;
+      state.faceRefCoord = null;
+      state.heldSliceId = null;
+      state.parallelSliceId = null;
+      state.parThinPos = null;
+      state.parallelPieces = null;
+      state.thinAnimInFlight = false;
+      state.boardSlicesActive = false;
+      state.boardPieces = null;
+      state.stowingInFlight = false;
+      state.flyingSlab = null;
+      state.flyingWafer = null;
+      state.trayFocusMode = false;
+      state.slices = [];
+      state.activeSliceId = null;
+      state.isolatePiece = null;
+      state.blocks = [];
+      state.groupCounters = {};
+      state.selectedBlockId = null;
+      state.blockSource = 'enface';
+      state.blockPlacing = false;
+      state.blockPosLocked = false;
+      stage.classList.remove('parallel-mode', 'tray-focus-mode', 'mode-knife', 'mode-block');
+      renderer.clearSliceTextures();
+      setView('3D', true);
+      syncAllUI();
+      scheduleRender();
     }
+
     const runOne = () => {
       if (state.replayIdx >= actionable.length) {
         clearInterval(state.replayTimer); state.replayTimer = null; state.replaying = false;
         $('#btn-replay-play').textContent = '▶ Replay attempt';
-        $('#replay-status').textContent = `Replay complete (${actionable.length}/${actionable.length} actions).`;
+        if ($('#rh-play')) $('#rh-play').textContent = '↺ Replay again';
+        setReplayStatusText(`Replay complete (${actionable.length}/${actionable.length} actions).`);
         return;
       }
       const ev = actionable[state.replayIdx++];
-      $('#replay-status').textContent = `Replaying ${state.replayIdx}/${actionable.length}: ${ev.action}` + (ev.cassette ? ' ' + ev.cassette : '');
-      applyReplayEvent(ev);
+      const extra = ev.cassette || ev.sliceId || ev.surface || '';
+      setReplayStatusText(`Replaying ${state.replayIdx}/${actionable.length}: ${ev.action}${extra ? ' · ' + extra : ''}`);
+      try {
+        applyReplayEvent(ev);
+      } catch (err) {
+        console.error('Replay step failed:', ev, err);
+      }
     };
-    if (singleStep) { clearInterval(state.replayTimer); state.replayTimer = null; $('#btn-replay-play').textContent = '▶ Replay attempt'; runOne(); return; }
-    if (state.replayTimer) { clearInterval(state.replayTimer); state.replayTimer = null; $('#btn-replay-play').textContent = '▶ Resume'; return; }
-    $('#btn-replay-play').textContent = '⏸ Pause';
+
+    if (singleStep) {
+      clearInterval(state.replayTimer); state.replayTimer = null;
+      setReplayPlayLabels(true);
+      runOne();
+      return;
+    }
+    if (state.replayTimer) {
+      clearInterval(state.replayTimer); state.replayTimer = null;
+      setReplayPlayLabels(true);
+      return;
+    }
+    setReplayPlayLabels(false);
     runOne();
-    state.replayTimer = setInterval(runOne, 800);
+    if (state.replaying) state.replayTimer = setInterval(runOne, 800);
   }
 
   // Master UI Sync
@@ -4006,8 +4208,8 @@
     $('#landmarks-body').classList.toggle('hidden', assess && !state.reviewRevealed);
     $('#marks').disabled = assess && !state.reviewRevealed;
 
-    // 2-Step Workflow tabs (01 Ink → 02 Slice & Block)
-    ['ink', 'slice'].forEach(p => {
+    // 3-Step Workflow tabs (01 Ink → 02 Slice → 03 Block)
+    ['ink', 'slice', 'block'].forEach(p => {
       const btn = $('#tab-' + p);
       if (btn) btn.setAttribute('aria-selected', String(state.phase === p));
       const pan = $('#panel-' + p);
@@ -4068,8 +4270,10 @@
     }
     if (parSl) {
       const isHeldHere = Boolean(heldSl && heldSl.id === parSl.id);
-      $('#btn-parallel-stow').classList.toggle('hidden', !isHeldHere);
-      $('#btn-exit-parallel').textContent = isHeldHere ? '← Back to cut' : '← Exit slice view';
+      $('#btn-parallel-stow').classList.toggle('hidden', !isHeldHere || state.phase !== 'slice');
+      const toBlkBtn = $('#btn-parallel-to-block');
+      if (toBlkBtn) toBlkBtn.classList.toggle('hidden', state.phase !== 'slice');
+      $('#btn-exit-parallel').textContent = (isHeldHere && state.phase === 'slice') ? '← Back to cut' : '← Exit slice view';
     }
 
     syncInkUI();
@@ -4276,6 +4480,7 @@
     state.pendingReset = null;
     state.phase = 'ink';
     document.body.classList.add('phase-ink');
+    document.body.classList.remove('phase-block');
     if ($('#ink-board-feedback')) $('#ink-board-feedback').classList.add('hidden');
     setupProcedure(true);
     updateStageBanner();
@@ -4410,6 +4615,19 @@
   $('#btn-ink-auto').onclick = doInkAuto;
   $('#btn-ink-clear').onclick = doInkClear;
   $('#btn-proceed-slice').onclick = () => setPhase('slice');
+  if ($('#btn-proceed-block')) $('#btn-proceed-block').onclick = () => setPhase('block');
+  if ($('#btn-parallel-to-block')) $('#btn-parallel-to-block').onclick = () => {
+    const sid = state.parallelSliceId;
+    setPhase('block');
+    if (sid) enterParallelSlice(sid, 'B', true);
+  };
+  if ($('#btn-blk-go-slice')) $('#btn-blk-go-slice').onclick = () => setPhase('slice');
+  if ($('#btn-blk-auto-slice')) $('#btn-blk-auto-slice').onclick = () => {
+    autoBreadSlice8(true);
+    const tSl = state.slices.find(s => s.data && s.data.hasTumour) || state.slices[0];
+    if (tSl) enterParallelSlice(tSl.id, 'B', false);
+  };
+  if ($('#btn-blk-tray-view')) $('#btn-blk-tray-view').onclick = () => setTrayFocusMode(true);
   if ($('#btn-ink-check-board')) $('#btn-ink-check-board').onclick = runInkCheck;
   if ($('#btn-ink-auto-board')) $('#btn-ink-auto-board').onclick = doInkAuto;
   if ($('#btn-ink-clear-board')) $('#btn-ink-clear-board').onclick = doInkClear;
@@ -4475,8 +4693,16 @@
   $('#btn-exit-parallel').onclick = () => exitParallelSlice(false);
   $('#btn-stow-slice').onclick = () => requestStowSlice(state.parallelSliceId || state.heldSliceId, false);
 
-  // RCPath G091 Thick Slice Tip modal actions
+  // RCPath G091 "Just so you know" slice thickness reminder actions (honours "Don't show me this again")
+  function saveThickReminderPref() {
+    const chk = $('#chk-tsm-hide');
+    if (chk && chk.checked) {
+      state.hideThickReminder = true;
+      try { localStorage.setItem('vd_hide_thick_reminder', '1'); } catch (_) {}
+    }
+  }
   $('#btn-tsm-thin').onclick = () => {
+    saveThickReminderPref();
     const p = state.pendingThickStow;
     state.pendingThickStow = null;
     $('#thick-slice-modal').classList.add('hidden');
@@ -4485,8 +4711,12 @@
       setKnifeHeld(true);
     }
   };
-  $('#btn-tsm-keep').onclick = keepSliceOnBoard;
+  $('#btn-tsm-keep').onclick = () => {
+    saveThickReminderPref();
+    keepSliceOnBoard();
+  };
   $('#btn-tsm-ack').onclick = () => {
+    saveThickReminderPref();
     const p = state.pendingThickStow;
     state.pendingThickStow = null;
     $('#thick-slice-modal').classList.add('hidden');
@@ -4546,13 +4776,16 @@
   $('#btn-close-review').onclick = () => $('#review-modal').classList.add('hidden');
   $('#btn-replay-play').onclick = () => startReplay(false);
   $('#btn-replay-step').onclick = () => startReplay(true);
+  if ($('#rh-play')) $('#rh-play').onclick = () => startReplay(false);
+  if ($('#rh-step')) $('#rh-step').onclick = () => startReplay(true);
+  if ($('#rh-close')) $('#rh-close').onclick = stopReplayToReview;
   $('#btn-export-json').onclick = async () => {
     try { await navigator.clipboard.writeText(JSON.stringify(state.events, null, 2)); $('#replay-status').textContent = 'Event log copied to clipboard.'; }
     catch { $('#replay-status').textContent = 'Copy JSON directly from the log box below.'; }
   };
   $('#btn-download-json').onclick = () => {
     const blob = new Blob([JSON.stringify({ dataset: 'RCPath G091 Oct 2019 · TNM 9', events: state.events }, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pancreas-cutup-log.json'; a.click(); URL.revokeObjectURL(a.href);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'virtual-dissector-pancreas-log.json'; a.click(); URL.revokeObjectURL(a.href);
   };
 
   // Zoom
@@ -4652,7 +4885,7 @@
       hoverTip.style.display = reg ? 'block' : 'none';
       hoverTip.style.left = (e.clientX - rect.left) + 'px';
       hoverTip.style.top = (e.clientY - rect.top) + 'px';
-    } else if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && state.blockPlacing) {
+    } else if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'block' && parSliceForHover && state.blockPlacing) {
       const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, parSliceForHover, state.draft.face);
       const inside = uv && uv[0] >= parSliceForHover.data.uMin && uv[0] <= parSliceForHover.data.uMax && uv[1] >= parSliceForHover.data.vMin && uv[1] <= parSliceForHover.data.vMax;
       if (inside) {
@@ -4663,7 +4896,7 @@
         }
         const info = (state.sessionMode === 'learn' || state.reviewRevealed)
           ? describeSlicePoint(parSliceForHover.data, uv[0], uv[1], state.inkHexMap) : null;
-        const actionMsg = state.blockPosLocked ? '<b>Click</b> cassette to confirm (or click elsewhere to move)' : '<b>Click</b> to lock cassette position';
+        const actionMsg = state.blockPosLocked ? '<b>Click</b> cassette to confirm (or click elsewhere to move)' : '<b>Click</b> to position block';
         hoverTip.innerHTML = info
           ? `${actionMsg} · <span style="color:#94ffaf">${info.label}</span>`
           : actionMsg;
@@ -4673,7 +4906,7 @@
       } else {
         hoverTip.style.display = 'none';
       }
-    } else if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && (state.sessionMode === 'learn' || state.reviewRevealed)) {
+    } else if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && (state.phase === 'slice' || state.phase === 'block') && parSliceForHover && (state.sessionMode === 'learn' || state.reviewRevealed)) {
       const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, parSliceForHover, state.draft.face);
       const info = uv ? describeSlicePoint(parSliceForHover.data, uv[0], uv[1], state.inkHexMap) : null;
       if (info) {
@@ -4743,8 +4976,8 @@
       }
     }
 
-    // 02 Slice & Block (Slice View): Click slice to lock cassette position, or click inside locked cassette to stamp block!
-    if (state.phase === 'slice' && state.parallelSliceId && state.blockPlacing) {
+    // 03 Block (Slice View): Click slice to lock cassette position, or click inside locked cassette to stamp block!
+    if (state.phase === 'block' && state.parallelSliceId && state.blockPlacing) {
       const sl = state.slices.find(s => s.id === state.parallelSliceId);
       if (sl) {
         const uv = screenToCutFaceUV(cssX, cssY, sl, state.draft.face);

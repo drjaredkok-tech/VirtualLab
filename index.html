@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Virtual Lab · Pancreas Cut-Up Simulator (RCPath G091)</title>
+<title>Virtual Dissector · Pancreas Cut-Up Simulator (RCPath G091)</title>
 <style>
 *{box-sizing:border-box}
 :root{
@@ -100,8 +100,13 @@ body.phase-ink aside.left-rail{display:none!important}
 .wlc-go:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
 .wlc-go:disabled{opacity:.38;cursor:not-allowed;box-shadow:none}
 
-/* MERGED 02 SLICE & BLOCK DIVIDER */
-.sb-divider{margin-top:11px;padding-top:10px;border-top:1px solid var(--line)}
+/* 03 BLOCK: Quick clickable slice pills inside left Block rail */
+.blk-slice-pills{display:flex;flex-wrap:wrap;gap:5px}
+.blk-slice-pill{border:1.5px solid #c5d6d6;background:#f5faf9;color:var(--ink);border-radius:7px;padding:4px 8px;font:700 11px monospace;cursor:pointer;transition:all .14s}
+.blk-slice-pill:hover{border-color:var(--teal);background:#e6f5f0}
+.blk-slice-pill.active{border-color:var(--teal);background:var(--teal);color:#fff;box-shadow:0 2px 6px #0e7a7033}
+.blk-slice-pill.has-tum{border-color:#f472b6}
+.blk-slice-pill.active.has-tum{border-color:var(--teal)}
 
 /* LIVE 3D KNIFE TELEMETRY CARD IN LEFT RAIL (NO SLIDER!) */
 .knife-live-card{background:linear-gradient(160deg,#fffbeb,#fef3c7);border:1.5px solid #f59e0b;border-radius:9px;padding:9px 10px;box-shadow:0 3px 12px #f59e0b1f}
@@ -240,8 +245,18 @@ section.center-stage{display:flex;flex-direction:column;min-width:0;min-height:0
 #stage.tray-focus-mode #parallel-bar,#stage.tray-focus-mode #btn-return-3d,#stage.tray-focus-mode #cut-plane-pop,#stage.tray-focus-mode #pop-leader,#stage.tray-focus-mode #shave-targets,#stage.parallel-mode #shave-targets{display:none!important}
 #parallel-bar .par-stow-btn{background:linear-gradient(135deg,#10b981,#0d9488);color:#fff;border:0;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 0 12px #10b98155}
 #parallel-bar .par-stow-btn:hover{filter:brightness(1.1)}
+#parallel-bar .par-blk-btn{background:linear-gradient(135deg,#0284c7,#0e7a70);color:#fff;border:0;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 0 12px #0284c744}
+#parallel-bar .par-blk-btn:hover{filter:brightness(1.1)}
 #parallel-bar .par-exit-btn{background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;border:0;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700;cursor:pointer}
 #parallel-bar .par-exit-btn:hover{filter:brightness(1.08)}
+
+/* FLOATING LIVE REPLAY HUD BAR (Watch deterministic replay right on the 3D board!) */
+#replay-hud{position:absolute;top:54px;left:50%;transform:translateX(-50%);z-index:24;display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:#071b22f5;border:1.5px solid #34d399cc;color:#e6faf5;font-size:11.5px;backdrop-filter:blur(8px);box-shadow:0 0 22px #10b98155,0 10px 28px #0008;white-space:nowrap}
+.rh-badge{font:800 9.5px/1 ui-monospace,monospace;letter-spacing:.8px;padding:4px 7px;border-radius:999px;background:#10b981;color:#04241a}
+#rh-status{font:600 11.5px/1.2 ui-monospace,monospace;color:#c7f9ea;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+.rh-btn{border:1px solid #3b6b74;background:#0f2e37;color:#e2f5f4;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer}
+.rh-btn:hover{border-color:#94ffaf;background:#16424e;color:#fff}
+.rh-btn.primary{background:#0e7a70;border-color:#5eead4;color:#fff}
 
 /* BIG BOLD RETURN TO 3D VIEW BUTTON NEAR SPECIMEN (FACE A / FACE B VIEWS) */
 #btn-return-3d{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);z-index:14;display:inline-flex;align-items:center;gap:8px;padding:11px 22px;border-radius:999px;border:2px solid #fde68a;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;font-size:14px;font-weight:800;letter-spacing:.35px;cursor:pointer;box-shadow:0 0 24px #f59e0b77,0 10px 28px #0008;transition:transform .16s,filter .16s}
@@ -253,7 +268,7 @@ section.center-stage{display:flex;flex-direction:column;min-width:0;min-height:0
 #cut-plane-pop.show{display:flex}
 .cpp-head{display:flex;align-items:center;gap:6px;font:700 11px monospace;color:#a7f3d0;letter-spacing:.3px}
 .cpp-dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 8px #34d399;flex-shrink:0}
-.cpp-note{font-size:10.5px;color:#fde68a;background:#451a03aa;border:1px solid #f59e0b66;border-radius:6px;padding:4px 7px;line-height:1.35}
+.cpp-note{font-size:10.5px;color:#bae6fd;background:#0a2a38d9;border:1px solid #38bdf866;border-radius:6px;padding:5px 7px;line-height:1.38}
 .cpp-actions{display:flex;flex-wrap:wrap;gap:6px}
 .cpp-btn{flex:1 1 auto;border:0;border-radius:7px;padding:6px 10px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:transform .14s,filter .14s}
 .cpp-btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
@@ -482,6 +497,9 @@ aside.right-rail{
 #review-modal,#reset-warn-modal,#thick-slice-modal,#enface-warn-modal{position:fixed;inset:0;z-index:60;background:#0a1c21b8;display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(3px)}
 #reset-warn-modal,#thick-slice-modal,#enface-warn-modal{z-index:75}
 .warn-modal-box{background:#fff;border-radius:13px;border:2px solid #f59e0b;max-width:430px;width:100%;padding:16px 18px;box-shadow:0 0 24px #f59e0b44,0 20px 50px #0007}
+.tip-modal-box{background:#fff;border-radius:13px;border:2px solid #14b8a6;max-width:468px;width:100%;padding:16px 18px;box-shadow:0 0 24px #14b8a633,0 20px 50px #0007}
+.tip-icon{width:34px;height:34px;border-radius:50%;background:#e6f7f5;color:#0e7a70;border:1.5px solid #2dd4bf;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+.tsm-dismiss-chk{margin:0 0 13px!important;padding:6px 9px;border-radius:7px;background:#f3f9f8;border:1px solid #d5e6e4;color:#335054;font-size:12px!important}
 .wm-head{display:flex;align-items:center;gap:10px}
 .wm-icon{width:34px;height:34px;border-radius:50%;background:#fef3c7;color:#b45309;border:1.5px solid #f59e0b;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;flex-shrink:0}
 .modal-box{background:#fff;border-radius:14px;border:1px solid var(--line);max-width:960px;width:100%;max-height:88dvh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px #0006}
@@ -554,7 +572,7 @@ aside.right-rail{
 </style>
 </head>
 <body class="pre-begin phase-ink">
-<div id="boot-loader" role="status" aria-label="Loading Pancreatic Specimen Lab">
+<div id="boot-loader" role="status" aria-label="Loading Virtual Dissector">
   <canvas id="loader-gl"></canvas>
   <div id="loader-lbl-0" class="loader-lbl"></div>
   <div id="loader-lbl-1" class="loader-lbl"></div>
@@ -573,10 +591,10 @@ aside.right-rail{
       <rect width="32" height="32" rx="8" fill="#0e7a70"/>
       <path d="M5 12L16 6 27 12 16 18Z M5 16L16 22 27 16 M5 20L16 26 27 20" stroke="#c1f4e0" fill="none" stroke-width="1.7"/>
     </svg>
-    <b>Virtual Lab</b>
+    <b>Virtual Dissector</b>
   </div>
 
-  <!-- 2-STEP CLINICAL CUT-UP WORKFLOW (Hover.dev Dot Expand Buttons: 01 Ink → 02 Slice & Block) -->
+  <!-- 3-STEP CLINICAL CUT-UP WORKFLOW (Hover.dev Dot Expand Buttons: 01 Ink → 02 Slice → 03 Block) -->
   <nav class="wf-pill" role="tablist" aria-label="Cut-up workflow">
     <button class="dot-expand-btn" role="tab" id="tab-ink" data-phase="ink" aria-selected="true" type="button">
       <span class="dot-expand-btn__dot" aria-hidden="true">
@@ -589,12 +607,19 @@ aside.right-rail{
       <span class="dot-expand-btn__dot" aria-hidden="true">
         <svg class="dot-expand-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 4.5L9 15l-5 5 5-5 10.5-10.5z"/><path d="M14 10l2 2"/></svg>
       </span>
-      <span>02 Slice &amp; Block</span>
+      <span>02 Slice</span>
+    </button>
+    <span class="wf-arrow" aria-hidden="true">→</span>
+    <button class="dot-expand-btn" role="tab" id="tab-block" data-phase="block" aria-selected="false" type="button">
+      <span class="dot-expand-btn__dot" aria-hidden="true">
+        <svg class="dot-expand-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 12h10M7 15h6"/></svg>
+      </span>
+      <span>03 Block</span>
     </button>
   </nav>
 
   <div class="hdr-right">
-    <a id="feedback-pill" href="mailto:drjaredkok@gmail.com?subject=Virtual%20Lab%20Pancreas%20Feedback" title="Send feedback to Dr Jared Kok">Feedback: <b>drjaredkok@gmail.com</b></a>
+    <a id="feedback-pill" href="mailto:drjaredkok@gmail.com?subject=Virtual%20Dissector%20Pancreas%20Feedback" title="Send feedback to Dr Jared Kok">Feedback: <b>drjaredkok@gmail.com</b></a>
     <div class="mode-switch" role="group" aria-label="Training mode">
       <button id="mode-learn" aria-pressed="true" type="button">Learn</button>
       <button id="mode-assess" aria-pressed="false" type="button">Assessment</button>
@@ -602,7 +627,7 @@ aside.right-rail{
     <button id="btn-reset" class="btn sm" type="button" title="Reset specimen, ink, slices, and blocks">↺ Reset</button>
     <div class="ver-ctrl" title="Unvalidated schematic training prototype — no clinical or competency decisions">
       <b>RCPath G091 (Oct 2019 · TNM 9)</b>
-      <span>Updated 24 Dec 2026 · Schematic v0.4</span>
+      <span>Updated 25 Dec 2026 · Schematic v0.8</span>
     </div>
   </div>
 </header>
@@ -639,17 +664,17 @@ aside.right-rail{
       </div>
 
       <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
-        <button id="btn-proceed-slice" class="btn primary" style="width:100%" type="button">Proceed to 02 Slice &amp; Block →</button>
+        <button id="btn-proceed-slice" class="btn primary" style="width:100%" type="button">Proceed to 02 Slice →</button>
         <p class="help">You can return to <b>01 Ink</b> anytime—updated ink colours immediately update cut-face rims.</p>
       </div>
     </div>
 
-    <!-- ACTIVE TOOL 02: MERGED SLICE & BLOCK (P40 KNIFE + EN-FACE + SLICE VIEW CASSETTE SAMPLING) -->
+    <!-- ACTIVE TOOL 02: SERIAL SLICING (PHYSICAL 3D PM40 KNIFE + EN-FACE 3D SHAVES) -->
     <div id="panel-slice" class="panel-card hidden" role="tabpanel" aria-labelledby="tab-slice">
       <div class="card-head">
         <div class="cap">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19.5 4.5L9 15l-5 5 5-5 10.5-10.5z"/><path d="M14 10l2 2"/></svg>
-          02 · Slice &amp; Block
+          02 · Slice
         </div>
       </div>
 
@@ -659,13 +684,13 @@ aside.right-rail{
       </div>
 
       <div id="slice-controls">
-        <!-- PHYSICAL 3D PM40 KNIFE STATUS CARD (Replaces slider panel — drag the 3D knife directly on the board & click to cut!) -->
+        <!-- PHYSICAL 3D PM40 KNIFE STATUS CARD (Drag the 3D knife directly on the board & click to cut!) -->
         <div id="knife-rest-note" class="callout info" style="margin-top:0">
           <b>Pick up the 3D PM40 knife</b> resting on the right side of the board. Drag the blade across the specimen and <b>click to slice</b> (right-click or <b>R</b> to rotate 90°). Click any <b>✂</b> ring on surgical ends for en-face shaves.
           <div style="margin-top:7px"><button id="btn-pickup-knife-rail" class="btn sm primary" style="width:100%" type="button">Pick up 3D PM40 Knife</button></div>
         </div>
 
-        <!-- LIVE 3D KNIFE TELEMETRY CARD (Visible while holding the 3D PM40 knife — NO slider!) -->
+        <!-- LIVE 3D KNIFE TELEMETRY CARD (Visible while holding the 3D PM40 knife) -->
         <div id="knife-active-controls" class="knife-live-card hidden">
           <div class="row" style="justify-content:space-between;margin-bottom:5px">
             <span class="klc-pill" id="klc-plane-lbl">Axial · ⊥ Duodenum</span>
@@ -693,90 +718,115 @@ aside.right-rail{
           <p class="help" id="inspect-sub-hint" style="margin:2px 0 0">Slice held on the cut plane. Choose <b>Inspect</b> or <b>Move to tray</b> on the cut plane to unlock the next serial cut.</p>
         </div>
 
-        <!-- CASSETTE & BLOCK SAMPLING SECTION (Integrated into 02 Slice & Block) -->
-        <div class="sb-divider">
-          <div class="cap" style="margin-bottom:6px;font-size:10px">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 12h10M7 15h6"/></svg>
-            Cassette &amp; Block Sampling
-          </div>
+        <div style="margin-top:11px;padding-top:10px;border-top:1px solid var(--line)">
+          <button id="btn-proceed-block" class="btn primary" style="width:100%" type="button">Proceed to 03 Block →</button>
+          <p class="help">Moves directly into Slice View for cassette sampling &amp; G091 review.</p>
+        </div>
+      </div>
+    </div>
 
-          <div style="background:#f5f9f8;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:8px">
-            <div class="row" style="margin-bottom:4px">
-              <label for="sel-cassette" style="margin:0;font-size:11.5px">Cassette type</label>
-              <button id="btn-unlock-cassette" class="btn sm right" type="button" style="padding:2px 7px;font-size:10.5px">🔒 Locked (Change)</button>
-            </div>
-            <select id="sel-cassette" disabled style="margin:0;font-size:12px">
-              <option value="sakura_inset" selected>Sakura Inset Cassette (25 × 20 × 3 mm · Default)</option>
-              <option value="standard">Standard Biopsy Cassette (24 × 18 × 3 mm)</option>
-              <option value="megablock">Megablock / Super-Cassette (50 × 40 × 4 mm)</option>
+    <!-- ACTIVE TOOL 03: CASSETTE & BLOCK SAMPLING (OPENS DIRECTLY IN SLICE VIEW) -->
+    <div id="panel-block" class="panel-card hidden" role="tabpanel" aria-labelledby="tab-block">
+      <div class="card-head">
+        <div class="cap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 12h10M7 15h6"/></svg>
+          03 · Block
+        </div>
+      </div>
+
+      <div style="background:#f5f9f8;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:8px">
+        <div class="row" style="margin-bottom:4px">
+          <label for="sel-cassette" style="margin:0;font-size:11.5px">Cassette type</label>
+          <button id="btn-unlock-cassette" class="btn sm right" type="button" style="padding:2px 7px;font-size:10.5px">🔒 Locked (Change)</button>
+        </div>
+        <select id="sel-cassette" disabled style="margin:0;font-size:12px">
+          <option value="sakura_inset" selected>Sakura Inset Cassette (25 × 20 × 3 mm · Default)</option>
+          <option value="standard">Standard Biopsy Cassette (24 × 18 × 3 mm)</option>
+          <option value="megablock">Megablock / Super-Cassette (50 × 40 × 4 mm)</option>
+        </select>
+      </div>
+
+      <!-- NO SLICES YET CALLOUT -->
+      <div id="block-no-slices-msg" class="callout info hidden" style="margin-top:0">
+        <b>No serial slices cut yet.</b> Cut slices in <b>02 Slice</b> (or generate 8 axial slices now) to open Slice View, or submit en-face transection margins (A1–A4) below.
+        <div class="row" style="margin-top:7px">
+          <button id="btn-blk-go-slice" class="btn sm" style="flex:1" type="button">← 02 Slice</button>
+          <button id="btn-blk-auto-slice" class="btn sm primary" style="flex:1" type="button">Auto 8-slice</button>
+        </div>
+      </div>
+
+      <!-- SLICE PICKER STRIP INSIDE 03 BLOCK -->
+      <div id="block-slice-picker" class="hidden" style="margin-bottom:8px">
+        <div class="row" style="justify-content:space-between;margin-bottom:4px">
+          <span style="font-size:11px;font-weight:700;color:var(--teal-dark)">Active slice (<span id="blk-slice-count">0</span>)</span>
+          <button id="btn-blk-tray-view" class="btn sm" type="button" style="padding:2px 7px;font-size:10.5px">Tray View</button>
+        </div>
+        <div id="block-slice-pills" class="blk-slice-pills"></div>
+      </div>
+
+      <!-- SLICE VIEW LIVE BLOCK CONTROLS (Active whenever viewing a slice in 03 Block) -->
+      <div id="blocks-slice-controls" class="hidden">
+        <div class="row" style="margin-bottom:6px">
+          <button id="btn-blk-face-b" class="btn sm" style="flex:1" type="button">Snap Face B ↑</button>
+          <button id="btn-blk-face-a" class="btn sm" style="flex:1" type="button">Snap Face A ↓</button>
+        </div>
+
+        <!-- LEARN MODE: Auto-label & live detected structures -->
+        <div id="learn-block-card" class="callout ok" style="margin-top:6px">
+          <div style="font-weight:700" id="learn-auto-title">Auto-label: A1 · Tumour to posterior margin</div>
+          <div style="font-size:11px;margin-top:2px" id="learn-auto-structs">Structures: —</div>
+        </div>
+
+        <!-- ASSESSMENT MODE: Blind target picker + Brief rationale ONLY in Assessment -->
+        <div id="assess-block-card" class="hidden" style="margin-top:6px">
+          <div class="callout warn" style="margin-top:0">
+            <b>Assessment mode:</b> Contents hidden on hover. Select your intended target and enter a brief rationale.
+          </div>
+          <label for="blk-intent">Intended target / block group (required)
+            <select id="blk-intent">
+              <option value="B|Tumour to SMA margin (uncinate)">B — SMA margin (uncinate, perpendicular)</option>
+              <option value="C|Tumour to SMV margin (vascular groove)">C — SMV margin (vascular groove, perpendicular)</option>
+              <option value="D|Tumour to posterior margin" selected>D — Posterior margin (perpendicular)</option>
+              <option value="E|Tumour to anterior surface">E — Anterior free surface (breach rule)</option>
+              <option value="F1|Representative tumour centre">F1–F2 — Representative tumour centre</option>
+              <option value="F3|Infiltrating tumour edge">F3–F4 — Infiltrating tumour edge / PNI</option>
+              <option value="F5|Tumour with adjacent pancreas">F5 — Tumour with adjacent pancreas</option>
+              <option value="F7|Tumour with duodenal wall">F7 — Tumour with duodenal wall</option>
+              <option value="F8|Tumour with ampulla">F8 — Tumour with ampulla</option>
+              <option value="F9|Tumour with CBD">F9 — Tumour with CBD</option>
+              <option value="F10|Tumour with main pancreatic duct">F10 — Tumour with main pancreatic duct</option>
+              <option value="G1|Ampulla of Vater (background)">G1 — Ampulla of Vater</option>
+              <option value="G2|Common bile duct (background)">G2 — Common bile duct</option>
+              <option value="G3|Background pancreatic parenchyma">G3 — Background pancreas away from tumour</option>
+              <option value="G4|Main pancreatic duct (background)">G4 — Main pancreatic duct</option>
             </select>
-          </div>
-
-          <!-- SLICE VIEW LIVE BLOCK PANEL (Shown when inspecting a slice in Slice View!) -->
-          <div id="blocks-slice-controls" class="hidden">
-            <div class="row" style="margin-bottom:6px">
-              <button id="btn-blk-face-b" class="btn sm" style="flex:1" type="button">Snap Face B ↑</button>
-              <button id="btn-blk-face-a" class="btn sm" style="flex:1" type="button">Snap Face A ↓</button>
-            </div>
-
-            <!-- LEARN MODE: Auto-label & live detected structures -->
-            <div id="learn-block-card" class="callout ok" style="margin-top:6px">
-              <div style="font-weight:700" id="learn-auto-title">Auto-label: A1 · Tumour to posterior margin</div>
-              <div style="font-size:11px;margin-top:2px" id="learn-auto-structs">Structures: —</div>
-            </div>
-
-            <!-- ASSESSMENT MODE: Blind target picker + Brief rationale ONLY in Assessment -->
-            <div id="assess-block-card" class="hidden" style="margin-top:6px">
-              <div class="callout warn" style="margin-top:0">
-                <b>Assessment mode:</b> Contents hidden on hover. Select your intended target and enter a brief rationale.
-              </div>
-              <label for="blk-intent">Intended target / block group (required)
-                <select id="blk-intent">
-                  <option value="B|Tumour to SMA margin (uncinate)">B — SMA margin (uncinate, perpendicular)</option>
-                  <option value="C|Tumour to SMV margin (vascular groove)">C — SMV margin (vascular groove, perpendicular)</option>
-                  <option value="D|Tumour to posterior margin" selected>D — Posterior margin (perpendicular)</option>
-                  <option value="E|Tumour to anterior surface">E — Anterior free surface (breach rule)</option>
-                  <option value="F1|Representative tumour centre">F1–F2 — Representative tumour centre</option>
-                  <option value="F3|Infiltrating tumour edge">F3–F4 — Infiltrating tumour edge / PNI</option>
-                  <option value="F5|Tumour with adjacent pancreas">F5 — Tumour with adjacent pancreas</option>
-                  <option value="F7|Tumour with duodenal wall">F7 — Tumour with duodenal wall</option>
-                  <option value="F8|Tumour with ampulla">F8 — Tumour with ampulla</option>
-                  <option value="F9|Tumour with CBD">F9 — Tumour with CBD</option>
-                  <option value="F10|Tumour with main pancreatic duct">F10 — Tumour with main pancreatic duct</option>
-                  <option value="G1|Ampulla of Vater (background)">G1 — Ampulla of Vater</option>
-                  <option value="G2|Common bile duct (background)">G2 — Common bile duct</option>
-                  <option value="G3|Background pancreatic parenchyma">G3 — Background pancreas away from tumour</option>
-                  <option value="G4|Main pancreatic duct (background)">G4 — Main pancreatic duct</option>
-                </select>
-              </label>
-              <label for="blk-rationale">Brief rationale (Assessment only)
-                <textarea id="blk-rationale" placeholder="e.g. Perpendicular block demonstrating closest tumour-to-posterior ink relationship."></textarea>
-              </label>
-            </div>
-
-            <div id="blk-warnings"></div>
-
-            <div class="row" style="margin-top:7px">
-              <button id="btn-add-block" class="btn primary" style="flex:1" type="button">+ Add block (<span id="next-cid">A1</span>)</button>
-              <button id="btn-del-block" class="btn danger sm hidden" type="button">Remove</button>
-            </div>
-          </div>
-
-          <!-- EN-FACE TRANSECTION MARGINS QUICK STRIP (Collapsible, complements 3D ✂ shave rings!) -->
-          <details id="enface-details" style="margin-top:8px">
-            <summary style="cursor:pointer;font-weight:700;font-size:11.5px;color:var(--teal-dark);padding:4px 0">En-face transection margins (A1–A4)</summary>
-            <div id="enface-list" class="enface-grid"></div>
-            <div id="enface-assess-rationale" class="hidden" style="margin-top:6px">
-              <label for="ef-rationale">Brief rationale (Assessment only)
-                <textarea id="ef-rationale" placeholder="State why this en-face transection margin is required..."></textarea>
-              </label>
-            </div>
-          </details>
+          </label>
+          <label for="blk-rationale">Brief rationale (Assessment only)
+            <textarea id="blk-rationale" placeholder="e.g. Perpendicular block demonstrating closest tumour-to-posterior ink relationship."></textarea>
+          </label>
         </div>
 
-        <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
-          <button id="btn-open-review" class="btn primary" style="width:100%" type="button">Review G091 &amp; Bench Reminder Card</button>
+        <div id="blk-warnings"></div>
+
+        <div class="row" style="margin-top:7px">
+          <button id="btn-add-block" class="btn primary" style="flex:1" type="button">+ Add block (<span id="next-cid">A1</span>)</button>
+          <button id="btn-del-block" class="btn danger sm hidden" type="button">Remove</button>
         </div>
+      </div>
+
+      <!-- EN-FACE TRANSECTION MARGINS QUICK STRIP -->
+      <details id="enface-details" open style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
+        <summary style="cursor:pointer;font-weight:700;font-size:11.5px;color:var(--teal-dark);padding:4px 0">En-face transection margins (A1–A4)</summary>
+        <div id="enface-list" class="enface-grid"></div>
+        <div id="enface-assess-rationale" class="hidden" style="margin-top:6px">
+          <label for="ef-rationale">Brief rationale (Assessment only)
+            <textarea id="ef-rationale" placeholder="State why this en-face transection margin is required..."></textarea>
+          </label>
+        </div>
+      </details>
+
+      <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--line)">
+        <button id="btn-open-review" class="btn primary" style="width:100%" type="button">Review G091 &amp; Bench Reminder Card</button>
       </div>
     </div>
   </aside>
@@ -797,7 +847,7 @@ aside.right-rail{
         <button id="btn-ink-auto-board" class="ib-btn primary" type="button">✦ Auto-ink</button>
         <button id="btn-ink-check-board" class="ib-btn" type="button">Check</button>
         <button id="btn-ink-clear-board" class="ib-btn" type="button">Clear</button>
-        <button id="btn-proceed-slice-board" class="ib-btn go" type="button">02 Slice &amp; Block →</button>
+        <button id="btn-proceed-slice-board" class="ib-btn go" type="button">02 Slice →</button>
         <div id="ink-board-feedback" class="hidden"></div>
       </div>
       <button id="knife-3d-tag" class="knife-3d-tag hidden" type="button">PM40 Knife · Click to pick up</button>
@@ -907,8 +957,9 @@ aside.right-rail{
 
       <!-- PARALLEL DIMENSION SLICE INSPECTION BAR -->
       <div id="parallel-bar" role="status">
-        <span id="parallel-bar-label">Parallel Slice Stage · S1</span>
+        <span id="parallel-bar-label">Slice View · S1</span>
         <button id="btn-parallel-stow" class="par-stow-btn hidden" type="button">← Move to tray</button>
+        <button id="btn-parallel-to-block" class="par-blk-btn hidden" type="button">Sample in 03 Block →</button>
         <button id="btn-exit-parallel" class="par-exit-btn" type="button">← Exit slice view</button>
       </div>
 
@@ -940,6 +991,15 @@ aside.right-rail{
           <span>BEGIN</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 5l7 7-7 7"/></svg>
         </button>
+      </div>
+
+      <!-- FLOATING LIVE REPLAY BAR (Shown over 3D board while replaying attempt!) -->
+      <div id="replay-hud" class="hidden" role="region" aria-label="Attempt replay controls">
+        <span class="rh-badge">REPLAY</span>
+        <span id="rh-status">Replaying…</span>
+        <button id="rh-play" class="rh-btn primary" type="button">⏸ Pause</button>
+        <button id="rh-step" class="rh-btn" type="button">Step</button>
+        <button id="rh-close" class="rh-btn" type="button">✕ Back to Review</button>
       </div>
 
       <!-- BIG BOLD RETURN TO 3D VIEW BUTTON NEAR SPECIMEN (ACTIVE IN FACE A / FACE B VIEW) -->
@@ -1008,13 +1068,13 @@ aside.right-rail{
   </aside>
 </main>
 
-<!-- WELCOME TO VIRTUAL LAB INTRO MODAL (Grays out board behind menu while ticking) -->
+<!-- WELCOME TO VIRTUAL DISSECTOR INTRO MODAL (Grays out board behind menu while ticking) -->
 <div id="welcome-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="wlc-title">
   <div class="welcome-card">
     <div class="wlc-badge">RCPath G091 · HPB Cut-Up Simulator</div>
-    <h1 id="wlc-title">Welcome to Virtual Lab</h1>
+    <h1 id="wlc-title">Welcome to Virtual Dissector</h1>
     <p class="wlc-sub">Select how you would like to start your session:</p>
-    <div class="wlc-options" role="radiogroup" aria-label="Virtual Lab onboarding mode">
+    <div class="wlc-options" role="radiogroup" aria-label="Virtual Dissector onboarding mode">
       <button type="button" class="wlc-opt" data-choice="tutorial" role="radio" aria-checked="false">
         <span class="wlc-check" aria-hidden="true"></span>
         <span class="wlc-copy">
@@ -1059,21 +1119,25 @@ aside.right-rail{
   </div>
 </div>
 
-<!-- RCPATH G091 THICK SLICE TIP MODAL (Triggered when moving a >5.5 mm slice to tray) -->
-<div id="thick-slice-modal" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="tsm-title" aria-describedby="tsm-msg">
-  <div class="warn-modal-box" style="max-width:470px">
+<!-- RCPATH G091 HELPFUL "JUST SO YOU KNOW" SLICE THICKNESS REMINDER (Dismissible with "Don't show me this again") -->
+<div id="thick-slice-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="tsm-title" aria-describedby="tsm-msg">
+  <div class="tip-modal-box" style="max-width:468px">
     <div class="wm-head">
-      <span class="wm-icon" aria-hidden="true">📏</span>
+      <span class="tip-icon" aria-hidden="true">💡</span>
       <div>
-        <div class="cap" style="color:#b45309;margin-bottom:2px">RCPath G091 · Axial Slice Thickness Tip</div>
-        <h2 id="tsm-title" style="margin:0;font-size:15px">Slice thicker than recommended (3–5 mm)</h2>
+        <div class="cap" style="color:var(--teal);margin-bottom:2px">Just so you know · RCPath G091</div>
+        <h2 id="tsm-title" style="margin:0;font-size:15px">Just so you know — slice thickness tip</h2>
       </div>
     </div>
-    <p id="tsm-msg" style="margin:10px 0 14px;font-size:12.5px;color:#395357;line-height:1.5">RCPath G091 and ICCR guidelines recommend <b>3–5 mm</b> serial axial slices perpendicular to the duodenum so formalin fixation penetrates evenly and microscopic margin involvement (&lt;1 mm) is not missed between cuts.</p>
+    <p id="tsm-msg" style="margin:10px 0 12px;font-size:12.5px;color:#395357;line-height:1.5">RCPath G091 and ICCR guidelines recommend <b>3–5 mm</b> serial axial slices perpendicular to the duodenum so formalin penetrates evenly and microscopic margin involvement (&lt;1 mm) is not missed between cuts.</p>
+    <label class="tog tsm-dismiss-chk" for="chk-tsm-hide">
+      <input type="checkbox" id="chk-tsm-hide">
+      <span>Don't show me this again</span>
+    </label>
     <div class="row" style="justify-content:flex-end;gap:7px;flex-wrap:wrap">
       <button id="btn-tsm-thin" class="btn sm" type="button" style="border-color:#0284c7;color:#0369a1">✂ Inspect &amp; cut thinner</button>
       <button id="btn-tsm-keep" class="btn sm" type="button">Keep on board</button>
-      <button id="btn-tsm-ack" class="btn primary sm" style="background:#b45309;border-color:#b45309" type="button">Acknowledge &amp; Move anyway</button>
+      <button id="btn-tsm-ack" class="btn primary sm" type="button">Move to tray</button>
     </div>
   </div>
 </div>
@@ -1108,7 +1172,7 @@ aside.right-rail{
     </div>
     <div class="modal-body">
       <div class="callout info" style="margin-top:0">
-        <b>Formative teaching review only (Unvalidated schematic v0.3):</b> Never infer microscopic clearance, nodal status, or final TNM stage from schematic geometry. Always follow your local HPB departmental SOP.
+        <b>Formative teaching review only (Unvalidated schematic v0.8):</b> Never infer microscopic clearance, nodal status, or final TNM stage from schematic geometry. Always follow your local HPB departmental SOP.
       </div>
 
       <div id="review-summary-grid" class="rev-grid"></div>
@@ -1629,7 +1693,7 @@ function startVectorLoadingScreen(onReadyToReveal) {
     finish() {
       workDone = true;
       if (progBar) progBar.style.width = '100%';
-      if (progTxt) progTxt.textContent = 'Ready · RCPath G091 Cut-Up Lab';
+      if (progTxt) progTxt.textContent = 'Ready · Virtual Dissector (RCPath G091)';
     },
   };
 }
@@ -2314,6 +2378,9 @@ function createWebGL2Renderer(canvas, meshes) {
   uniform float uZoomScale;
   uniform vec2 uPan;
   out vec3 vLocalPos;
+  out vec3 vModelPos;
+  out vec3 vObjNorm;
+  out vec3 vViewPos;
   out vec3 vViewNorm;
   out float vLight;
   out float vRegion;
@@ -2321,10 +2388,13 @@ function createWebGL2Renderer(canvas, meshes) {
     // Pure rigid-body vertex transform + springy landing plop (dropY + squash/stretch around uCentre)!
     vec3 localP = aPos * uScaleMesh + uOffset;
     vLocalPos = localP;
+    vModelPos = aPos;
+    vObjNorm = normalize(aNorm);
     vec3 scaledP = uPiecePivot + (localP - uPiecePivot) * uPieceScale;
     vec3 worldP = scaledP + uPieceShift;
     worldP = uCentre + (worldP - uCentre) * uSpecScale + vec3(0.0, uSpecDropY, 0.0);
     vec3 vp = uViewRot * (worldP - uCentre);
+    vViewPos = vp;
     vViewNorm = normalize(uViewRot * aNorm);
     vLight = aLight;
     vRegion = aRegion;
@@ -2335,6 +2405,9 @@ function createWebGL2Renderer(canvas, meshes) {
   precision highp float;
   precision highp int;
   in vec3 vLocalPos;
+  in vec3 vModelPos;
+  in vec3 vObjNorm;
+  in vec3 vViewPos;
   in vec3 vViewNorm;
   in float vLight;
   in float vRegion;
@@ -2343,6 +2416,7 @@ function createWebGL2Renderer(canvas, meshes) {
   uniform float uPieceAlpha;
   uniform int uPieceHighlight;
   uniform int uPattern;
+  uniform int uMatKind; // 0=internal, 1=Head (5 textured surfaces), 2=Body, 3=Bowel, 4=Spleen
   uniform int uClipMode;
   uniform int uClipAxis;
   uniform float uClipVal;
@@ -2358,6 +2432,69 @@ function createWebGL2Renderer(canvas, meshes) {
   uniform int uHighlightSlab;
   uniform vec2 uHighlightSlabRange;
   out vec4 fragColor;
+
+  // Fast sin-free 3D hashes & procedural anatomical surface fields
+  vec3 hash33(vec3 p){
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
+  }
+  float hash31(vec3 p){
+    p = fract(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+  float vnoise(vec3 p){
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float n000 = hash31(i + vec3(0.0,0.0,0.0));
+    float n100 = hash31(i + vec3(1.0,0.0,0.0));
+    float n010 = hash31(i + vec3(0.0,1.0,0.0));
+    float n110 = hash31(i + vec3(1.0,1.0,0.0));
+    float n001 = hash31(i + vec3(0.0,0.0,1.0));
+    float n101 = hash31(i + vec3(1.0,0.0,1.0));
+    float n011 = hash31(i + vec3(0.0,1.0,1.0));
+    float n111 = hash31(i + vec3(1.0,1.0,1.0));
+    return mix(
+      mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+      mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+      f.z
+    );
+  }
+  // 3D Voronoi cellular distance field -> plump pancreatic cobblestone lobules (F2 - F1 = crisp interlobular septa!)
+  vec2 voronoiLobules(vec3 p){
+    vec3 n = floor(p);
+    vec3 f = fract(p);
+    float f1 = 8.0;
+    float f2 = 8.0;
+    for(int k = -1; k <= 1; k++){
+      for(int j = -1; j <= 1; j++){
+        for(int i = -1; i <= 1; i++){
+          vec3 g = vec3(float(i), float(j), float(k));
+          vec3 o = hash33(n + g) * 0.78 + 0.11;
+          vec3 r = g + o - f;
+          float d = dot(r, r);
+          if(d < f1){ f2 = f1; f1 = d; }
+          else if(d < f2){ f2 = d; }
+        }
+      }
+    }
+    float d1 = sqrt(f1);
+    float d2 = sqrt(f2);
+    return vec2(d1, d2 - d1);
+  }
+
+  // Exact per-fragment classifier matching classifySurfaceRegion() -> razor-sharp borders, zero vertex bleed!
+  int classifyHeadFrag(vec3 p, vec3 on){
+    if(p.x > 10.5 && on.x > 0.42 && p.y > -9.5) return 4;
+    if(p.y < -6.5 && p.x > 0.5 && (on.x > 0.15 || on.z < -0.15)) return 3;
+    if(p.x > -2.5 && p.y >= -6.5 && p.y <= 14.5 && on.z < 0.22 && (on.x > 0.08 || on.z < -0.25)) return 2;
+    if(on.z > 0.25) return 5;
+    if(on.z < -0.22) return 1;
+    return p.z >= 0.0 ? 5 : 1;
+  }
+
   void main(){
     float cAxis = (uClipAxis == 0) ? vLocalPos.y : vLocalPos.x;
     if(uSlabOnly == 1){
@@ -2373,21 +2510,173 @@ function createWebGL2Renderer(canvas, meshes) {
         }
       }
     }
+
     vec3 N = normalize(vViewNorm);
     if(!gl_FrontFacing) N = -N;
+    vec3 p = vModelPos;
+    vec3 on = normalize(vObjNorm);
+    vec3 col = uColor;
+    int rid = (uMatKind == 1) ? classifyHeadFrag(p, on) : int(floor(vRegion + 0.5));
+
+    // Procedural anatomical surface contours, heightfields & material roughness!
+    float bumpH = 0.0;
+    float bumpAmp = 0.0;
+    float specAmt = 0.22;
+    float specPow = 24.0;
+    float aoMul = 1.0;
+
+    if(uMatKind == 1){
+      // Smooth per-fragment anatomical transition masks across all 5 Head surfaces
+      float mNeck = smoothstep(9.6, 11.1, p.x) * smoothstep(0.32, 0.52, on.x) * smoothstep(-10.5, -8.5, p.y);
+      float mSMA  = (1.0 - mNeck) * smoothstep(-5.4, -7.6, p.y) * smoothstep(-0.6, 1.6, p.x) * max(smoothstep(0.06, 0.26, on.x), smoothstep(-0.05, -0.26, on.z));
+      float mSMV  = (1.0 - mNeck) * (1.0 - mSMA) * smoothstep(-3.6, -1.4, p.x) * smoothstep(-7.4, -5.6, p.y) * smoothstep(15.6, 13.4, p.y) * smoothstep(0.30, 0.14, on.z) * max(smoothstep(0.00, 0.18, on.x), smoothstep(-0.15, -0.34, on.z));
+      float rem   = max(0.0, 1.0 - mNeck - mSMA - mSMV);
+      float antFrac = smoothstep(-0.16, 0.22, on.z);
+      float mAnt  = rem * antFrac;
+      float mPost = rem * (1.0 - antFrac);
+
+      // 1. ANTERIOR SURFACE (Region 5): Plump cobblestone pancreatic lobules + glistening serosal sheen
+      float hAnt = 0.0;
+      vec3 colAnt = col;
+      if(mAnt > 0.01){
+        vec2 vor = voronoiLobules(p * 0.24 + vec3(0.4, 1.1, -0.3));
+        float septa = smoothstep(0.02, 0.34, vor.y);
+        float dome = pow(clamp(1.0 - vor.x * 0.72, 0.0, 1.0), 1.35) * (0.35 + 0.65 * septa);
+        float micro = vnoise(p * 1.4) * 0.10;
+        hAnt = dome * 1.25 + micro;
+        colAnt = mix(col * vec3(0.74, 0.69, 0.65), col * vec3(1.09, 1.06, 1.01), septa);
+        colAnt *= (0.94 + 0.10 * dome);
+      }
+
+      // 2. SMV GROOVE (Region 2): Smooth, concave matte-silky vascular trough
+      float hSMV = 0.0;
+      vec3 colSMV = col;
+      if(mSMV > 0.01){
+        float trough = 0.08 * sin(p.y * 0.35) + 0.06 * vnoise(vec3(p.x * 0.45, p.y * 0.18, p.z * 0.45));
+        hSMV = trough;
+        // Subtle venous-bed concave tint & smooth trough darkening (clear visual contrast vs cobblestone Anterior & ragged SMA!)
+        colSMV = mix(col * 0.80, vec3(0.64, 0.43, 0.37), 0.26);
+      }
+
+      // 3. SMA / UNCINATE MARGIN (Region 3): Rough, craggy, shredded fibro-fatty dissected tissue
+      float hSMA = 0.0;
+      vec3 colSMA = col;
+      if(mSMA > 0.01){
+        float r1 = 1.0 - abs(vnoise(p * 0.78 + vec3(2.3, -1.7, 0.8)) * 2.0 - 1.0);
+        float r2 = 1.0 - abs(vnoise(p * 1.75 + vec3(-4.1, 3.2, 1.9)) * 2.0 - 1.0);
+        float r3 = vnoise(p * 3.8 + vec3(1.1, 5.4, -2.2));
+        float crag = r1 * 0.52 + r2 * 0.38 + r3 * 0.26;
+        float strands = pow(clamp(r1 * r2, 0.0, 1.0), 2.0);
+        hSMA = crag * 1.45 + strands * 0.45;
+        vec3 deepCrevice = col * vec3(0.50, 0.44, 0.40);
+        vec3 rawTissue   = col * vec3(0.96, 0.88, 0.78);
+        vec3 fibStrand   = vec3(0.94, 0.89, 0.79);
+        colSMA = mix(deepCrevice, rawTissue, smoothstep(0.22, 0.86, crag));
+        colSMA = mix(colSMA, fibStrand, strands * 0.52);
+      }
+
+      // 4. POSTERIOR SURFACE (Region 1): Smooth, taut, flat fibrous retroperitoneal sheet
+      float hPost = 0.0;
+      vec3 colPost = col;
+      if(mPost > 0.01){
+        float fascia = vnoise(vec3(p.x * 0.30, p.y * 0.62, p.z * 0.30));
+        float stria  = 0.5 + 0.5 * sin(p.y * 0.85 + p.x * 0.25 + fascia * 2.2);
+        hPost = fascia * 0.24 + stria * 0.08;
+        colPost = mix(col * 0.90, vec3(0.84, 0.76, 0.66), 0.16 + 0.08 * stria);
+      }
+
+      // 5. PANCREATIC NECK TRANSECTION (Region 4): Flat pale cut-parenchyma face + central Main Pancreatic Duct lumen!
+      float hNeck = 0.0;
+      vec3 colNeck = col;
+      if(mNeck > 0.01){
+        vec2 nv = voronoiLobules(p * 0.42 + vec3(0.0, 2.0, -1.5));
+        float cutLob = smoothstep(0.02, 0.28, nv.y);
+        colNeck = mix(col * vec3(0.88, 0.82, 0.72), vec3(0.96, 0.89, 0.76), 0.34 + 0.22 * cutLob);
+        hNeck = cutLob * 0.22;
+        // Recessed round Main Pancreatic Duct (MPD) orifice aligned to Duct neck tip (y=9.62, z=2.76)
+        float dDuct = length(p.yz - vec2(9.62, 2.76));
+        float wallRing = smoothstep(2.65, 2.15, dDuct) * smoothstep(1.15, 1.58, dDuct);
+        float lumen    = smoothstep(1.58, 1.10, dDuct);
+        colNeck = mix(colNeck, vec3(0.84, 0.81, 0.74), wallRing * 0.82);
+        colNeck = mix(colNeck, vec3(0.14, 0.22, 0.25), lumen * 0.94);
+        hNeck = mix(hNeck, hNeck + 0.28, wallRing);
+        hNeck = mix(hNeck, -0.65, lumen);
+      }
+
+      col     = colAnt * mAnt + colSMV * mSMV + colSMA * mSMA + colPost * mPost + colNeck * mNeck;
+      bumpH   = hAnt * mAnt + hSMV * mSMV + hSMA * mSMA + hPost * mPost + hNeck * mNeck;
+      bumpAmp = 0.48 * mAnt + 0.14 * mSMV + 1.05 * mSMA + 0.18 * mPost + 0.26 * mNeck;
+      specAmt = 0.34 * mAnt + 0.22 * mSMV + 0.04 * mSMA + 0.17 * mPost + 0.12 * mNeck;
+      specPow = 34.0 * mAnt + 20.0 * mSMV + 10.0 * mSMA + 22.0 * mPost + 16.0 * mNeck;
+      // Subtle concave shadow lip where the SMV trough meets adjacent head margins
+      aoMul   = 1.0 - 0.10 * mSMV;
+    } else if(uMatKind == 2){
+      // Pancreatic Body/Tail: same soft cobblestone lobules as Head Anterior!
+      vec2 vor = voronoiLobules(p * 0.24 + vec3(0.4, 1.1, -0.3));
+      float septa = smoothstep(0.02, 0.34, vor.y);
+      float dome = pow(clamp(1.0 - vor.x * 0.72, 0.0, 1.0), 1.35) * (0.35 + 0.65 * septa);
+      col = mix(col * vec3(0.75, 0.70, 0.66), col * vec3(1.08, 1.05, 1.00), septa);
+      bumpH = dome * 1.15;
+      bumpAmp = 0.44;
+      specAmt = 0.30;
+      specPow = 32.0;
+    } else if(uMatKind == 3){
+      // Duodenum / Classical Bowel C-loop: transverse circular serosal folds + recessed mucosal plicae inside open lumens!
+      float ang = atan(p.y + 4.0, p.x + 22.0);
+      float nWob = vnoise(p * 0.22) * 1.9;
+      float fold = 0.5 + 0.5 * sin(ang * 28.0 + nWob);
+      float fine = vnoise(p * 0.95);
+      if(gl_FrontFacing){
+        col = mix(col * 0.90, col * 1.07, fold * 0.75 + fine * 0.25);
+        bumpH = fold * 0.52 + fine * 0.16;
+        bumpAmp = 0.28;
+        specAmt = 0.32;
+        specPow = 30.0;
+      } else {
+        // Inside the open tubular proximal & distal bowel ends: mucosal plicae circulares & lumen depth shading!
+        float mucFold = 0.5 + 0.5 * sin(ang * 42.0 + nWob * 1.3);
+        col = mix(col * vec3(0.56, 0.46, 0.48), col * vec3(0.84, 0.72, 0.72), mucFold);
+        bumpH = mucFold * 0.65;
+        bumpAmp = 0.42;
+        specAmt = 0.18;
+        specPow = 18.0;
+      }
+    } else if(uMatKind == 4){
+      // Spleen: glossy deep-plum capsule with subtle mottled surface
+      float mottle = vnoise(p * 0.35);
+      col *= (0.90 + 0.18 * mottle);
+      bumpH = mottle * 0.22;
+      bumpAmp = 0.14;
+      specAmt = 0.38;
+      specPow = 42.0;
+    }
+
+    // Screen-space derivative bump-normal perturbation (zero UV distortion, 60fps single-eval!)
+    if(bumpAmp > 0.001){
+      vec3 dPosX = dFdx(vViewPos);
+      vec3 dPosY = dFdy(vViewPos);
+      vec3 r1 = cross(dPosY, N);
+      vec3 r2 = cross(N, dPosX);
+      float det = dot(dPosX, r1);
+      if(abs(det) > 1e-5){
+        vec3 surfGrad = sign(det) * (dFdx(bumpH) * r1 + dFdy(bumpH) * r2);
+        N = normalize(abs(det) * N - bumpAmp * 0.26 * surfGrad);
+      }
+    }
+
     float L = -0.42*N.x + 0.56*N.y + 0.71*N.z;
     float spec = max(0.0, -0.23*N.x + 0.30*N.y + 0.924*N.z);
     float rim = pow(1.0 - abs(N.z), 3.0);
-    float shade = vLight * (0.56 + 0.54 * max(-0.42, L) + 0.22 * pow(spec, 24.0) + 0.12 * rim);
+    float shade = vLight * aoMul * (0.55 + 0.55 * max(-0.42, L) + specAmt * pow(spec, specPow) + 0.12 * rim);
 
-    vec3 col = uColor;
-    int rid = int(floor(vRegion + 0.5));
+    // Apply departmental ink dyes OVER the sculpted bump texture (preserving cobble vs ragged SMA vs smooth SMV!)
     if(rid >= 1 && rid <= 6){
       if(uInkActive[rid] > 0.5){
-        col = mix(col, uInkColors[rid], 0.74);
+        float inkMix = (rid == 3) ? 0.78 : 0.72;
+        col = mix(col, uInkColors[rid], inkMix);
       } else if(uShowRegions == 1){
         float edge = fract((vLocalPos.x + vLocalPos.y + vLocalPos.z) * 0.25);
-        col = mix(col, vec3(0.95, 0.98, 0.98), rid == uHighlightRegion ? 0.35 : 0.08 * step(0.85, edge));
+        col = mix(col, vec3(0.95, 0.98, 0.98), rid == uHighlightRegion ? 0.35 : 0.07 * step(0.86, edge));
       }
       if(rid == uHighlightRegion){
         col = mix(col, vec3(0.66, 0.96, 0.85), 0.32);
@@ -2403,7 +2692,7 @@ function createWebGL2Renderer(canvas, meshes) {
       shade = max(shade, 0.95);
     }
 
-    float grain = 0.025 * sin(vLocalPos.x * 3.1 + vLocalPos.y * 2.7 + vLocalPos.z * 3.9);
+    float grain = (uMatKind == 0) ? (0.025 * sin(vLocalPos.x * 3.1 + vLocalPos.y * 2.7 + vLocalPos.z * 3.9)) : 0.0;
     if(uPieceHighlight == 1) col = mix(col, vec3(0.58, 0.98, 0.88), 0.20);
     float baseAlpha = uAlpha < 0.99 ? clamp(uAlpha + 0.36 * pow(1.0 - abs(N.z), 2.0), 0.14, 0.78) : 1.0;
     fragColor = vec4(col * (shade + grain), baseAlpha * uPieceAlpha);
@@ -2860,6 +3149,7 @@ function createWebGL2Renderer(canvas, meshes) {
     const drawOneMesh = (key, alpha, clipMode, clipAxis, clipVal, pieceShift, slabOnly = 0, slabRange = [0, 0], pieceScale = 1, piecePivot = [0, 0, 0], pieceAlpha = 1.0, pieceHighlight = 0) => {
       const m = meshes[key];
       const pat = key === 'Lesion' ? 1 : (key === 'Duct' || key === 'TailDuct') ? 2 : key === 'CBD' ? 3 : 0;
+      const matKind = key === 'Head' ? 1 : key === 'Body' ? 2 : (key === 'Duodenum' || key === 'Classical') ? 3 : key === 'Spleen' ? 4 : 0;
       gl.uniform3fv(gl.getUniformLocation(progMesh, 'uOffset'), partsOffset[key]);
       gl.uniform1f(gl.getUniformLocation(progMesh, 'uScaleMesh'), key === 'Lesion' ? lesionScale : 1);
       gl.uniform3fv(gl.getUniformLocation(progMesh, 'uPieceShift'), pieceShift);
@@ -2870,6 +3160,7 @@ function createWebGL2Renderer(canvas, meshes) {
       gl.uniform1f(gl.getUniformLocation(progMesh, 'uPieceAlpha'), pieceAlpha);
       gl.uniform1i(gl.getUniformLocation(progMesh, 'uPieceHighlight'), pieceHighlight);
       gl.uniform1i(gl.getUniformLocation(progMesh, 'uPattern'), pat);
+      gl.uniform1i(gl.getUniformLocation(progMesh, 'uMatKind'), matKind);
       gl.uniform1i(gl.getUniformLocation(progMesh, 'uClipMode'), clipMode);
       gl.uniform1i(gl.getUniformLocation(progMesh, 'uClipAxis'), clipAxis);
       gl.uniform1f(gl.getUniformLocation(progMesh, 'uClipVal'), clipVal);
@@ -3600,7 +3891,8 @@ function createWebGL2Renderer(canvas, meshes) {
   const state = {
     mode: 1, // 1 = Classical Whipple
     sessionMode: 'learn', // 'learn' | 'assessment'
-    phase: 'ink', // 'ink' | 'slice' (02 Slice & Block unified)
+    phase: 'ink', // 'ink' | 'slice' | 'block' (3-step workflow)
+    hideThickReminder: (() => { try { return localStorage.getItem('vd_hide_thick_reminder') === '1'; } catch (_) { return false; } })(),
     preBegin: true, // Hide side panels until user picks Specimen Setup / Landmarks & clicks BEGIN
     onboardingChoice: null, // 'tutorial' | 'education' | 'explore'
     knifeHeld: false, // Physical 3D PM40 knife picked up from bench cradle
@@ -4785,7 +5077,7 @@ function createWebGL2Renderer(canvas, meshes) {
       }
     }
 
-    const activeDraft = (!state.preBegin && !inReconPiP && state.phase === 'slice' && parallelSlice && state.blockPlacing) ? state.draft : null;
+    const activeDraft = (!state.preBegin && !inReconPiP && state.phase === 'block' && parallelSlice && state.blockPlacing) ? state.draft : null;
 
     // Highlight slab in Reconstructed Top-Right PiP window!
     let highlightSlabRange = null;
@@ -5404,7 +5696,7 @@ function createWebGL2Renderer(canvas, meshes) {
     state.blockPosLocked = false;
     stage.classList.remove('parallel-mode', 'mode-block');
     updateSliceRange();
-    if (!wasHeld && state.phase === 'slice') {
+    if (!wasHeld && (state.phase === 'slice' || state.phase === 'block')) {
       state.activeSliceId = null;
     }
     if (!skipCamReset) {
@@ -5474,7 +5766,7 @@ function createWebGL2Renderer(canvas, meshes) {
   }
 
   function armBlockPlacement(on) {
-    if (!state.parallelSliceId || state.phase !== 'slice') {
+    if (!state.parallelSliceId || state.phase !== 'block') {
       state.blockPlacing = false;
       state.blockPosLocked = false;
       stage.classList.remove('mode-block');
@@ -5542,10 +5834,10 @@ function createWebGL2Renderer(canvas, meshes) {
     if (isSlice && sl) {
       const thick = Math.round((sl.hi - sl.lo) * 10) / 10;
       $('#cpp-title').textContent = `${sl.id} · ${thick.toFixed(1)} mm (${sl.axis === 'axial' ? 'Y' : 'X'} ${sl.lo >= 0 ? '+' : ''}${sl.lo.toFixed(1)}..${sl.hi >= 0 ? '+' : ''}${sl.hi.toFixed(1)})`;
-      const isThick = thick > 5.5;
+      const isThick = thick > RCPATH_MAX_SLICE_MM && !state.hideThickReminder;
       $('#cpp-note').classList.toggle('hidden', !isThick);
       const thickStr = String(Number(thick.toFixed(1)));
-      if (isThick) $('#cpp-note').textContent = `TOO LARGE! ${thickStr} mm. RCPath G091 recommends 3–5 mm.`;
+      if (isThick) $('#cpp-note').textContent = `Just so you know: ${thickStr} mm slice — RCPath G091 recommends 3–5 mm.`;
       $('#btn-cut-inspect').classList.remove('hidden');
       $('#btn-cut-face-b').classList.add('hidden');
       $('#btn-cut-face-a').classList.add('hidden');
@@ -5697,7 +5989,7 @@ function createWebGL2Renderer(canvas, meshes) {
     $('#sgi-btn-sample').onclick = () => {
       state.blockSource = sl.id;
       setTrayFocusMode(false);
-      if (state.phase !== 'slice') setPhase('slice');
+      if (state.phase !== 'block') setPhase('block');
       enterParallelSlice(sl.id, 'B', true);
     };
     $('#sgi-btn-3d').onclick = () => {
@@ -5712,7 +6004,7 @@ function createWebGL2Renderer(canvas, meshes) {
     $('#sg-heading').textContent = `Serial Slices Bench Tray (${state.slices.length})`;
     if (!state.slices.length) {
       $('#sg-inspector').classList.remove('show');
-      grid.innerHTML = '<div style="color:#9ac0c5;font-size:12px;padding:10px">No serial slices cut yet. Pick up the P40 knife in <b>02 Slice &amp; Block</b> to slice the specimen.</div>';
+      grid.innerHTML = '<div style="color:#9ac0c5;font-size:12px;padding:10px">No serial slices cut yet. Pick up the 3D PM40 knife in <b>02 Slice</b> to slice the specimen.</div>';
       return;
     }
     renderSelectedTrayInspector();
@@ -5736,7 +6028,7 @@ function createWebGL2Renderer(canvas, meshes) {
         e.stopPropagation();
         state.blockSource = sl.id;
         setTrayFocusMode(false);
-        if (state.phase !== 'slice') setPhase('slice');
+        if (state.phase !== 'block') setPhase('block');
         enterParallelSlice(sl.id, 'B', true);
       };
       // Clicking a slice in Tray View DOES NOT close Tray View — it pins its cut-plane highlight in the top-right 3D PiP & opens interactive hover labels!
@@ -5750,25 +6042,29 @@ function createWebGL2Renderer(canvas, meshes) {
     });
   }
 
-  // 2-Step Workflow Phase Switching (01 Ink <-> 02 Slice & Block)
+  // 3-Step Workflow Phase Switching (01 Ink → 02 Slice → 03 Block)
   function setPhase(phase) {
     const prevPhase = state.phase;
-    const next = phase === 'ink' ? 'ink' : 'slice';
+    const next = (phase === 'ink' || phase === 'slice' || phase === 'block') ? phase : 'ink';
     state.phase = next;
     document.body.classList.toggle('phase-ink', next === 'ink');
-    if (next !== 'slice' && state.trayFocusMode) setTrayFocusMode(false);
+    document.body.classList.toggle('phase-block', next === 'block');
+    if (next === 'ink' && state.trayFocusMode) setTrayFocusMode(false);
     if (next !== 'slice' && state.boardSlicesActive) {
       state.boardSlicesActive = false;
       state.boardPieces = null;
     }
     if (next !== 'slice') {
       state.knifeHeld = false;
-      state.blockPlacing = false;
-      state.blockPosLocked = false;
       state.faceViewMode = null;
       state.smartMenuSegUid = null;
       state.hoveredPickId = 0;
-      stage.classList.remove('piece-hover', 'mode-knife', 'mode-block');
+      stage.classList.remove('piece-hover', 'mode-knife');
+    }
+    if (next !== 'block') {
+      state.blockPlacing = false;
+      state.blockPosLocked = false;
+      stage.classList.remove('mode-block');
     }
     if (next !== 'slice' && state.heldSliceId) {
       const sl = state.slices.find(s => s.id === state.heldSliceId);
@@ -5776,7 +6072,7 @@ function createWebGL2Renderer(canvas, meshes) {
       state.boardSegs = state.boardSegs.filter(s => s.sliceId !== state.heldSliceId);
       state.heldSliceId = null;
       state.flyingSlab = null;
-      state.activeSliceId = null;
+      if (next !== 'block') state.activeSliceId = null;
     }
     if (next === 'ink' && state.parallelSliceId) {
       state.parallelSliceId = null;
@@ -5787,12 +6083,24 @@ function createWebGL2Renderer(canvas, meshes) {
       setView('3D');
     }
     stage.classList.toggle('mode-ink', next === 'ink');
-    stage.classList.toggle('mode-block', next === 'slice' && Boolean(state.parallelSliceId && state.blockPlacing));
+    stage.classList.toggle('mode-block', next === 'block' && Boolean(state.parallelSliceId && state.blockPlacing));
 
     if (next === 'slice') {
       state.activeSliceId = state.parallelSliceId || state.heldSliceId || null;
       updateSliceRange();
       updateKnifeContour();
+    } else if (next === 'block') {
+      // Entering 03 Block automatically brings up Slice View when slices exist!
+      if (state.trayFocusMode) setTrayFocusMode(false);
+      if (state.slices.length) {
+        const cur = state.slices.find(s => s.id === state.parallelSliceId)
+          || state.slices.find(s => s.id === state.blockSource)
+          || state.slices.find(s => s.data && s.data.hasTumour)
+          || state.slices[0];
+        if (cur && state.parallelSliceId !== cur.id) {
+          enterParallelSlice(cur.id, 'B', false);
+        }
+      }
     }
     updateStageBanner();
     syncAllUI();
@@ -5802,6 +6110,8 @@ function createWebGL2Renderer(canvas, meshes) {
       triggerBottlesPlop();
     } else if (next === 'slice') {
       smoothReveal($('#panel-slice'));
+    } else if (next === 'block') {
+      smoothReveal($('#panel-block'));
     }
     scheduleRender();
   }
@@ -6107,7 +6417,7 @@ function createWebGL2Renderer(canvas, meshes) {
     $('#slice-pos-out').value = `${state.sliceAxis === 'axial' ? 'Y' : 'X'} = ${state.slicePos >= 0 ? '+' : ''}${state.slicePos.toFixed(1)} mm`;
   }
 
-  function commitSingleKnifeCut(cutCoordOverride, axisOverride, recordUndo = true, autoStow = false) {
+  function commitSingleKnifeCut(cutCoordOverride, axisOverride, recordUndo = true, autoStow = false, suppressLog = false) {
     if (state.gap > 0) return { kind: 'blocked' };
     const axis = axisOverride || state.sliceAxis;
     const c = cutCoordOverride !== undefined ? cutCoordOverride : state.slicePos;
@@ -6182,7 +6492,7 @@ function createWebGL2Renderer(canvas, meshes) {
           }, { undoType: 'cut', coord: c, axis });
         }
       }
-      logEvent('knife_cut_first', { axis, coordMm: Number(c.toFixed(1)) });
+      if (!suppressLog) logEvent('knife_cut_first', { axis, coordMm: Number(c.toFixed(1)) });
       updateKnifeContour();
       updateStageBanner();
       syncAllUI();
@@ -6282,7 +6592,7 @@ function createWebGL2Renderer(canvas, meshes) {
       }, { undoType: 'slice', cutVal: c, axis });
     }
 
-    if (primarySlice) {
+    if (primarySlice && !suppressLog) {
       logEvent('slice', { sliceId: primarySlice.id, axis, coordMm: Number(c.toFixed(1)), thicknessMm: primarySlice.thickness, structures: primarySlice.data.detectedTags });
     }
     updateSliceStripUI();
@@ -6334,15 +6644,17 @@ function createWebGL2Renderer(canvas, meshes) {
       return;
     }
 
-    // RCPath G091 / ICCR guideline check: axial slices > 5.5 mm show a helpful thickness tip with Acknowledge button!
+    // RCPath G091 / ICCR gentle "Just so you know" slice thickness reminder (dismissible with "Don't show me this again")
     const thick = Math.round((sl.hi - sl.lo) * 10) / 10;
-    if (!bypassThickTip && thick > RCPATH_MAX_SLICE_MM) {
+    if (!bypassThickTip && !state.hideThickReminder && thick > RCPATH_MAX_SLICE_MM) {
       state.pendingThickStow = { sliceId: sl.id, onDone };
       const thickStr = String(Number(thick.toFixed(1)));
-      $('#tsm-title').textContent = `TOO LARGE! ${thickStr} mm. RCPath G091 recommends 3–5 mm.`;
-      $('#tsm-msg').innerHTML = `<b>RCPath G091</b> &amp; ICCR axial slicing guidelines recommend <b>3–5 mm</b> serial slices perpendicular to the duodenum so formalin penetrates evenly and closest margin involvement (&lt;1 mm) is not missed between cuts. You can thin <b>${sl.id}</b> in Slice View, keep it on the board, or acknowledge and move it to the tray anyway.`;
+      const hideChk = $('#chk-tsm-hide');
+      if (hideChk) hideChk.checked = false;
+      $('#tsm-title').textContent = `Just so you know — ${thickStr} mm slice`;
+      $('#tsm-msg').innerHTML = `<b>RCPath G091</b> &amp; ICCR axial slicing guidelines recommend <b>3–5 mm</b> serial slices perpendicular to the duodenum so formalin penetrates evenly and closest margin involvement (&lt;1 mm) is not missed between cuts. You can thin <b>${sl.id}</b> in Slice View, keep it on the board, or move it straight to the tray.`;
       $('#thick-slice-modal').classList.remove('hidden');
-      smoothReveal($('#thick-slice-modal .warn-modal-box'));
+      smoothReveal($('#thick-slice-modal .tip-modal-box'));
       return;
     }
 
@@ -6612,7 +6924,7 @@ function createWebGL2Renderer(canvas, meshes) {
         state.thinAnimInFlight = false;
         $('#parallel-bar-label').textContent = `Parallel Slice Stage · ${sl.id} (${sl.thickness.toFixed(1)} mm)`;
         syncParallelThinKnife(sl);
-        logEvent('thin_slice', { sliceId: sl.id, newThicknessMm: sl.thickness, boardSliceId: secondSlice.id });
+        logEvent('thin_slice', { sliceId: sl.id, cutCoordMm: Number(c.toFixed(1)), newThicknessMm: sl.thickness, boardSliceId: secondSlice.id });
         updateSliceStripUI();
         syncAllUI();
         scheduleRender();
@@ -6770,7 +7082,7 @@ function createWebGL2Renderer(canvas, meshes) {
     boardAnimRaf = requestAnimationFrame(tick);
   }
 
-  function autoBreadSlice8() {
+  function autoBreadSlice8(skipReconAnim = false) {
     if (state.gap > 0 || state.heldSliceId || state.stowingInFlight) return;
     const { head } = getProcedureFlags();
     // 9 single knife planes produce 8 contiguous 5 mm bread-slices (S1..S8) with zero residual slivers!
@@ -6782,16 +7094,18 @@ function createWebGL2Renderer(canvas, meshes) {
     state.knifeRoll = axis === 'axial' ? 0 : pi / 2;
     let added = 0;
     for (const c of cutPlanes) {
-      const res = commitSingleKnifeCut(c, axis, false, true);
+      const res = commitSingleKnifeCut(c, axis, false, true, true);
       if (res && res.kind === 'slice') added++;
     }
     if (added) {
       const tumSlice = state.slices.find(s => s.data.hasTumour) || state.slices[Math.floor(state.slices.length / 2)];
       if (tumSlice) state.blockSource = tumSlice.id;
       logEvent('auto_bread_slice', { axis, count: state.slices.length });
-      // Pull all stowed slices cleanly onto the board with separation distance!
-      setView('3D');
-      animateBoardReconstruction(true);
+      if (!skipReconAnim) {
+        // Pull all stowed slices cleanly onto the board with separation distance!
+        setView('3D');
+        animateBoardReconstruction(true);
+      }
     }
     syncAllUI();
     scheduleRender();
@@ -6830,20 +7144,20 @@ function createWebGL2Renderer(canvas, meshes) {
   }
 
   function updateSliceStripUI() {
-    const show = !state.preBegin && state.phase === 'slice' && !state.trayFocusMode;
+    const show = !state.preBegin && (state.phase === 'slice' || state.phase === 'block') && !state.trayFocusMode;
     $('#slice-strip').classList.toggle('hidden', !show);
     if (state.trayFocusMode) renderSliceGallery();
     if (!show) return;
 
     const assessBlind = state.sessionMode === 'assessment' && !state.reviewRevealed;
-    // Tray holds ONLY stowed slices (object permanence: a held slice stays on the board until "Move to tray" lands it here!)
-    const traySlices = state.slices.filter(s => s.stowed);
+    // Tray holds stowed slices (plus all cut slices in 03 Block so every slice is one click away!)
+    const traySlices = state.phase === 'block' ? state.slices : state.slices.filter(s => s.stowed);
     $('#slice-count').textContent = String(traySlices.length);
 
-    // "Move slices to board" button inside the Slices panel
+    // "Move slices to board" button inside the Slices panel (02 Slice only)
     const boardBtn = $('#btn-slices-to-board');
     if (boardBtn) {
-      boardBtn.classList.remove('hidden');
+      boardBtn.classList.toggle('hidden', state.phase !== 'slice');
       boardBtn.disabled = traySlices.length === 0 || Boolean(state.heldSliceId) || state.stowingInFlight;
       boardBtn.classList.toggle('active', state.boardSlicesActive);
       boardBtn.textContent = state.boardSlicesActive ? '← Stow slices to tray' : '⇄ Move slices to board';
@@ -6853,7 +7167,7 @@ function createWebGL2Renderer(canvas, meshes) {
     wrap.replaceChildren();
 
     if (!traySlices.length) {
-      wrap.innerHTML = '<div style="color:#8eb4ba;font-size:11.5px;padding:6px 2px">No stowed slices yet — pick up the <b>P40 knife</b> &amp; commit a slice, or use <b>Auto 8-slice</b>.</div>';
+      wrap.innerHTML = '<div style="color:#8eb4ba;font-size:11.5px;padding:6px 2px">No stowed slices yet — pick up the <b>3D PM40 knife</b> in <b>02 Slice</b>, or use <b>Auto 8-slice</b>.</div>';
       return;
     }
 
@@ -6977,16 +7291,16 @@ function createWebGL2Renderer(canvas, meshes) {
     });
   }
 
-  function addEnFaceBlock(spec, recordUndo = true, skipCamMove = false) {
+  function addEnFaceBlock(spec, recordUndo = true, skipCamMove = false, replayEv = null) {
     const existing = state.blocks.find(b => b.enFaceKey === spec.key);
     if (existing) {
-      selectBlock(existing.cassette);
+      if (!state.replaying) selectBlock(existing.cassette);
       return;
     }
     const prevDone = getFulfilledG091Set();
-    const cid = nextSequentialBlockKey();
-    const cas = CASSETTE_TYPES[state.cassetteKey];
-    const rationale = state.sessionMode === 'assessment' ? $('#ef-rationale').value.trim() : '';
+    const cid = (replayEv && replayEv.cassette) ? replayEv.cassette : nextSequentialBlockKey();
+    const cas = CASSETTE_TYPES[(replayEv && replayEv.cassetteType && CASSETTE_TYPES[replayEv.cassetteType]) ? replayEv.cassetteType : state.cassetteKey];
+    const rationale = replayEv ? (replayEv.rationale || '') : (state.sessionMode === 'assessment' ? $('#ef-rationale').value.trim() : '');
     const blk = {
       cassette: cid,
       isEnFace: true,
@@ -7022,16 +7336,19 @@ function createWebGL2Renderer(canvas, meshes) {
     scheduleRender();
   }
 
-  function addSliceBlock(recordUndo = true) {
+  function addSliceBlock(recordUndo = true, replayEv = null) {
     const sl = getActiveSlice();
     if (!sl) return;
     const prevDone = getFulfilledG091Set();
     const a = analyzeBlockOnCutFace(sl.data, state.draft.centreUVmm, state.draft.sizeMm, state.draft.rotationDeg, state.inkHexMap);
     const maxOv = state.blocks.reduce((mx, b) => Math.max(mx, computeBlockOverlap(state.draft, b)), 0);
-    const cas = CASSETTE_TYPES[state.cassetteKey];
+    const cas = CASSETTE_TYPES[(replayEv && replayEv.cassetteType && CASSETTE_TYPES[replayEv.cassetteType]) ? replayEv.cassetteType : state.cassetteKey];
 
     let intent, rationale = '';
-    if (state.sessionMode === 'learn') {
+    if (replayEv) {
+      intent = replayEv.intent || a.autoIntent;
+      rationale = replayEv.rationale || '';
+    } else if (state.sessionMode === 'learn') {
       intent = a.autoIntent;
     } else {
       const [, gIntent] = $('#blk-intent').value.split('|');
@@ -7040,7 +7357,7 @@ function createWebGL2Renderer(canvas, meshes) {
     }
 
     // Sequential Specimen A block key: A1, A2, A3, A4, A5...
-    const cid = nextSequentialBlockKey();
+    const cid = (replayEv && replayEv.cassette) ? replayEv.cassette : nextSequentialBlockKey();
 
     const blk = {
       cassette: cid,
@@ -7103,7 +7420,7 @@ function createWebGL2Renderer(canvas, meshes) {
     state.selectedBlockId = cid;
     const blk = state.blocks.find(b => b.cassette === cid);
     if (blk) {
-      if (state.phase !== 'slice') setPhase('slice');
+      if (state.phase !== 'block') setPhase('block');
       if (blk.isEnFace) {
         state.blockSource = 'enface';
         if (state.parallelSliceId) exitParallelSlice(true);
@@ -7141,8 +7458,30 @@ function createWebGL2Renderer(canvas, meshes) {
       });
     }
 
+    // Sync 03 Block slice picker & no-slices prompt
+    const hasSlices = state.slices.length > 0;
+    $('#block-no-slices-msg').classList.toggle('hidden', hasSlices);
+    $('#block-slice-picker').classList.toggle('hidden', !hasSlices);
+    if (hasSlices) {
+      $('#blk-slice-count').textContent = String(state.slices.length);
+      const pillsWrap = $('#block-slice-pills');
+      pillsWrap.replaceChildren();
+      const assessBlind = assess && !state.reviewRevealed;
+      state.slices.forEach(sl => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const isAct = state.parallelSliceId === sl.id;
+        const hasTum = !assessBlind && sl.data && sl.data.hasTumour;
+        b.className = 'blk-slice-pill' + (isAct ? ' active' : '') + (hasTum ? ' has-tum' : '');
+        b.textContent = sl.id + (hasTum ? ' •' : '');
+        b.title = `${sl.id} (${(sl.thickness || (sl.hi - sl.lo)).toFixed(1)} mm${hasTum ? ' · tumour' : ''})`;
+        b.onclick = () => enterParallelSlice(sl.id, 'B', false);
+        pillsWrap.append(b);
+      });
+    }
+
     const parSl = state.parallelSliceId ? state.slices.find(s => s.id === state.parallelSliceId) : null;
-    const showSliceBlockUI = Boolean(!state.preBegin && state.phase === 'slice' && parSl && !state.trayFocusMode);
+    const showSliceBlockUI = Boolean(!state.preBegin && state.phase === 'block' && parSl && !state.trayFocusMode);
     $('#blocks-slice-controls').classList.toggle('hidden', !showSliceBlockUI);
     $('#slice-block-bar').classList.toggle('hidden', !showSliceBlockUI);
     if (!showSliceBlockUI || !parSl) return;
@@ -7202,10 +7541,10 @@ function createWebGL2Renderer(canvas, meshes) {
     $('#btn-del-block').classList.toggle('hidden', !state.selectedBlockId);
   }
 
-  // Persistent Block Tray (Detach button visible in 02 Slice & Block!)
+  // Persistent Block Tray (Detach button visible ONLY in 03 Block!)
   function updateTrayUI() {
     $('#tray-count').textContent = String(state.blocks.length);
-    $('#btn-popout').classList.toggle('hidden', state.preBegin || state.phase !== 'slice');
+    $('#btn-popout').classList.toggle('hidden', state.preBegin || state.phase !== 'block');
     const wrap = $('#tray-cards');
     if (!state.blocks.length) {
       wrap.innerHTML = '<div class="tray-empty">No blocks sampled yet.</div>';
@@ -7242,7 +7581,7 @@ function createWebGL2Renderer(canvas, meshes) {
       const w = window.open('', 'SpecimenBlockTray', 'width=460,height=640');
       if (!w) { alert('Pop-up blocked — using the docked in-page block tray.'); return; }
       state.popoutWin = w;
-      w.document.title = 'Specimen Lab · Block Tray';
+      w.document.title = 'Virtual Dissector · Block Tray';
       w.document.body.style.cssText = 'margin:0;background:#0c2026;color:#e6f5f4;font:13px/1.45 -apple-system,Arial,sans-serif;padding:14px';
       w.selectFromPopout = cid => selectBlock(cid);
       syncPopoutTray();
@@ -7445,35 +7784,120 @@ function createWebGL2Renderer(canvas, meshes) {
     $('#log-box').textContent = JSON.stringify(state.events, null, 2);
   }
 
+  function setReplayStatusText(msg) {
+    $('#replay-status').textContent = msg;
+    if ($('#rh-status')) $('#rh-status').textContent = msg;
+  }
+
+  function setReplayPlayLabels(paused) {
+    const lbl = paused ? '▶ Resume' : '⏸ Pause';
+    $('#btn-replay-play').textContent = lbl;
+    if ($('#rh-play')) $('#rh-play').textContent = lbl;
+  }
+
   function applyReplayEvent(ev) {
+    const exitParQuiet = () => {
+      if (state.parallelSliceId) {
+        state.parallelSliceId = null;
+        state.parThinPos = null;
+        state.parallelPieces = null;
+        state.thinAnimInFlight = false;
+        stage.classList.remove('parallel-mode', 'mode-block');
+      }
+    };
+
     if (ev.action === 'ink') {
+      exitParQuiet();
+      state.phase = 'ink';
+      document.body.classList.add('phase-ink');
+      document.body.classList.remove('phase-block');
       const r = SURFACE_REGIONS.find(x => x.key === ev.surface);
       if (r) paintRegion(r.id, ev.colourHex, false);
     } else if (ev.action === 'ink_auto_all') {
+      exitParQuiet();
+      state.phase = 'ink';
+      document.body.classList.add('phase-ink');
+      document.body.classList.remove('phase-block');
       SURFACE_REGIONS.forEach(r => { state.inkHexMap[r.id] = state.sopColors[r.id].hex; });
       refreshAllSliceTextures();
     } else if (ev.action === 'ink_clear') {
       state.inkHexMap = {};
       refreshAllSliceTextures();
+    } else if (ev.action === 'cassette_change') {
+      if (ev.cassetteType && CASSETTE_TYPES[ev.cassetteType]) {
+        state.cassetteKey = ev.cassetteType;
+        $('#sel-cassette').value = ev.cassetteType;
+      }
     } else if (ev.action === 'knife_cut_first' || ev.action === 'slice') {
+      exitParQuiet();
+      state.phase = 'slice';
+      document.body.classList.remove('phase-ink', 'phase-block');
       state.gap = 0;
-      commitSingleKnifeCut(ev.coordMm, ev.axis, false, true);
+      commitSingleKnifeCut(ev.coordMm, ev.axis, false, true, true);
+      // Visually balance cut stumps so the split is visible on the 3D board during replay!
+      const bal = computeBalancedTargets(state.boardSegs, null);
+      for (const s of state.boardSegs) { const t = bal.get(s.uid); if (t) s.shift = [...t]; }
+    } else if (ev.action === 'thin_slice') {
+      const sl = state.slices.find(s => s.id === ev.sliceId);
+      if (sl && ev.cutCoordMm !== undefined) {
+        const c = ev.cutCoordMm;
+        const oldLo = sl.lo, oldHi = sl.hi, axis = sl.axis;
+        if (c > oldLo + 0.4 && c < oldHi - 0.4) {
+          const buildMid = (lo, hi) => {
+            const mid = (lo + hi) * 0.5;
+            return { mid, data: buildCutFaceData(meshes, getActiveDrawList(), getLesionScale(), getPartsOffset(), axis, mid, state.inkHexMap, state.sessionMode === 'assessment') || sl.data };
+          };
+          const hiInfo = buildMid(c, oldHi);
+          sl.lo = c; sl.hi = oldHi; sl.cutVal = hiInfo.mid;
+          sl.thickness = Math.round((oldHi - c) * 10) / 10;
+          sl.data = hiInfo.data; sl.thumb = hiInfo.data.makeSliceThumb();
+          renderer.uploadSliceTexture(sl.id, sl.data.canvas);
+          const loInfo = buildMid(oldLo, c);
+          const sec = {
+            id: ev.boardSliceId || ('S' + state.nextSliceNum++),
+            axis, cutVal: loInfo.mid, lo: oldLo, hi: c, lastCutCoord: c,
+            thickness: Math.round((c - oldLo) * 10) / 10, stowed: true,
+            data: loInfo.data, thumb: loInfo.data.makeSliceThumb(),
+            ringLines: computePlaneRingLines(axis, loInfo.mid),
+          };
+          if (ev.boardSliceId) {
+            const num = parseInt(String(ev.boardSliceId).replace(/\D+/g, ''), 10);
+            if (num >= state.nextSliceNum) state.nextSliceNum = num + 1;
+          }
+          state.slices.push(sec);
+          renderer.uploadSliceTexture(sec.id, sec.data.canvas);
+        }
+      }
     } else if (ev.action === 'auto_bread_slice') {
-      autoBreadSlice8();
+      exitParQuiet();
+      state.phase = 'slice';
+      document.body.classList.remove('phase-ink', 'phase-block');
+      state.gap = 0;
+      if (!state.slices.length) autoBreadSlice8(true);
+      const bal = computeBalancedTargets(state.boardSegs, null);
+      for (const s of state.boardSegs) { const t = bal.get(s.uid); if (t) s.shift = [...t]; }
     } else if (ev.action === 'block_enface') {
+      exitParQuiet();
+      state.phase = 'slice';
+      document.body.classList.remove('phase-ink', 'phase-block');
       const sp = getEnFaceSpecs().find(s => s.key === ev.target);
-      if (sp) addEnFaceBlock(sp, false);
+      if (sp) addEnFaceBlock(sp, false, false, ev);
     } else if (ev.action === 'block') {
       const sl = state.slices.find(s => s.id === ev.sliceId);
       if (sl) {
+        state.phase = 'block';
+        document.body.classList.remove('phase-ink');
+        document.body.classList.add('phase-block');
+        if (ev.cassetteType && CASSETTE_TYPES[ev.cassetteType]) state.cassetteKey = ev.cassetteType;
+        // Enter Slice View FIRST so enterParallelSlice does NOT overwrite the recorded centreUVmm & sizeMm!
+        enterParallelSlice(sl.id, ev.face && ev.face.endsWith('-A') ? 'A' : 'B', false);
         state.blockSource = sl.id;
         state.draft.sliceId = sl.id;
-        state.draft.face = ev.face;
-        state.draft.centreUVmm = [...ev.centreUVmm];
-        state.draft.sizeMm = [...ev.sizeMm];
-        state.draft.rotationDeg = ev.rotationDeg;
-        focusSlice(sl.id, ev.face.endsWith('-A') ? 'A' : 'B', true);
-        addSliceBlock(false);
+        state.draft.face = ev.face || `${sl.id}-B`;
+        state.draft.centreUVmm = Array.isArray(ev.centreUVmm) ? [...ev.centreUVmm] : state.draft.centreUVmm;
+        state.draft.sizeMm = Array.isArray(ev.sizeMm) ? [...ev.sizeMm] : state.draft.sizeMm;
+        state.draft.rotationDeg = ev.rotationDeg || 0;
+        addSliceBlock(false, ev);
       }
     } else if (ev.action === 'remove_block') {
       state.blocks = state.blocks.filter(b => b.cassette !== ev.cassette);
@@ -7492,32 +7916,101 @@ function createWebGL2Renderer(canvas, meshes) {
     scheduleRender();
   }
 
+  function stopReplayToReview() {
+    if (state.replayTimer) { clearInterval(state.replayTimer); state.replayTimer = null; }
+    state.replaying = false;
+    $('#replay-hud').classList.add('hidden');
+    $('#btn-replay-play').textContent = '▶ Replay attempt';
+    $('#review-modal').classList.remove('hidden');
+  }
+
   function startReplay(singleStep) {
-    const actionable = state.events.filter(e => ['ink', 'ink_auto_all', 'ink_clear', 'lock_ink', 'knife_cut_first', 'slice', 'auto_bread_slice', 'block_enface', 'block', 'remove_block', 'undo'].includes(e.action));
-    if (!actionable.length) { $('#replay-status').textContent = 'No actions recorded yet.'; return; }
+    const actionable = state.events.filter(e => [
+      'ink', 'ink_auto_all', 'ink_clear', 'lock_ink', 'cassette_change',
+      'knife_cut_first', 'slice', 'thin_slice', 'auto_bread_slice',
+      'block_enface', 'block', 'remove_block', 'undo',
+    ].includes(e.action));
+    if (!actionable.length) { setReplayStatusText('No actions recorded yet.'); return; }
+
+    // Dismiss review modal to a floating Replay HUD so you can watch the 3D specimen replay live!
+    $('#review-modal').classList.add('hidden');
+    $('#replay-hud').classList.remove('hidden');
+
     if (!state.replaying) {
-      state.replaying = true; state.replayIdx = 0;
+      if (segAnimRaf) { cancelAnimationFrame(segAnimRaf); segAnimRaf = 0; }
+      if (boardAnimRaf) { cancelAnimationFrame(boardAnimRaf); boardAnimRaf = 0; }
+      if (thinAnimRaf) { cancelAnimationFrame(thinAnimRaf); thinAnimRaf = 0; }
+      if (waferAnimRaf) { cancelAnimationFrame(waferAnimRaf); waferAnimRaf = 0; }
+      state.replaying = true;
+      state.replayIdx = 0;
       state.inkHexMap = {};
-      state.slices = []; state.activeSliceId = null; state.isolatePiece = null;
-      state.blocks = []; state.groupCounters = {}; state.selectedBlockId = null;
-      syncAllUI(); scheduleRender();
+      state.gap = 0; $('#gap').value = '0'; $('#amount').value = '0%';
+      state.boardSegs = [];
+      state.nextSegId = 1;
+      state.nextSliceNum = 1;
+      state.openCuts = [];
+      state.lastCutCoord = null;
+      state.faceViewMode = null;
+      state.faceRefCoord = null;
+      state.heldSliceId = null;
+      state.parallelSliceId = null;
+      state.parThinPos = null;
+      state.parallelPieces = null;
+      state.thinAnimInFlight = false;
+      state.boardSlicesActive = false;
+      state.boardPieces = null;
+      state.stowingInFlight = false;
+      state.flyingSlab = null;
+      state.flyingWafer = null;
+      state.trayFocusMode = false;
+      state.slices = [];
+      state.activeSliceId = null;
+      state.isolatePiece = null;
+      state.blocks = [];
+      state.groupCounters = {};
+      state.selectedBlockId = null;
+      state.blockSource = 'enface';
+      state.blockPlacing = false;
+      state.blockPosLocked = false;
+      stage.classList.remove('parallel-mode', 'tray-focus-mode', 'mode-knife', 'mode-block');
+      renderer.clearSliceTextures();
+      setView('3D', true);
+      syncAllUI();
+      scheduleRender();
     }
+
     const runOne = () => {
       if (state.replayIdx >= actionable.length) {
         clearInterval(state.replayTimer); state.replayTimer = null; state.replaying = false;
         $('#btn-replay-play').textContent = '▶ Replay attempt';
-        $('#replay-status').textContent = `Replay complete (${actionable.length}/${actionable.length} actions).`;
+        if ($('#rh-play')) $('#rh-play').textContent = '↺ Replay again';
+        setReplayStatusText(`Replay complete (${actionable.length}/${actionable.length} actions).`);
         return;
       }
       const ev = actionable[state.replayIdx++];
-      $('#replay-status').textContent = `Replaying ${state.replayIdx}/${actionable.length}: ${ev.action}` + (ev.cassette ? ' ' + ev.cassette : '');
-      applyReplayEvent(ev);
+      const extra = ev.cassette || ev.sliceId || ev.surface || '';
+      setReplayStatusText(`Replaying ${state.replayIdx}/${actionable.length}: ${ev.action}${extra ? ' · ' + extra : ''}`);
+      try {
+        applyReplayEvent(ev);
+      } catch (err) {
+        console.error('Replay step failed:', ev, err);
+      }
     };
-    if (singleStep) { clearInterval(state.replayTimer); state.replayTimer = null; $('#btn-replay-play').textContent = '▶ Replay attempt'; runOne(); return; }
-    if (state.replayTimer) { clearInterval(state.replayTimer); state.replayTimer = null; $('#btn-replay-play').textContent = '▶ Resume'; return; }
-    $('#btn-replay-play').textContent = '⏸ Pause';
+
+    if (singleStep) {
+      clearInterval(state.replayTimer); state.replayTimer = null;
+      setReplayPlayLabels(true);
+      runOne();
+      return;
+    }
+    if (state.replayTimer) {
+      clearInterval(state.replayTimer); state.replayTimer = null;
+      setReplayPlayLabels(true);
+      return;
+    }
+    setReplayPlayLabels(false);
     runOne();
-    state.replayTimer = setInterval(runOne, 800);
+    if (state.replaying) state.replayTimer = setInterval(runOne, 800);
   }
 
   // Master UI Sync
@@ -7534,8 +8027,8 @@ function createWebGL2Renderer(canvas, meshes) {
     $('#landmarks-body').classList.toggle('hidden', assess && !state.reviewRevealed);
     $('#marks').disabled = assess && !state.reviewRevealed;
 
-    // 2-Step Workflow tabs (01 Ink → 02 Slice & Block)
-    ['ink', 'slice'].forEach(p => {
+    // 3-Step Workflow tabs (01 Ink → 02 Slice → 03 Block)
+    ['ink', 'slice', 'block'].forEach(p => {
       const btn = $('#tab-' + p);
       if (btn) btn.setAttribute('aria-selected', String(state.phase === p));
       const pan = $('#panel-' + p);
@@ -7596,8 +8089,10 @@ function createWebGL2Renderer(canvas, meshes) {
     }
     if (parSl) {
       const isHeldHere = Boolean(heldSl && heldSl.id === parSl.id);
-      $('#btn-parallel-stow').classList.toggle('hidden', !isHeldHere);
-      $('#btn-exit-parallel').textContent = isHeldHere ? '← Back to cut' : '← Exit slice view';
+      $('#btn-parallel-stow').classList.toggle('hidden', !isHeldHere || state.phase !== 'slice');
+      const toBlkBtn = $('#btn-parallel-to-block');
+      if (toBlkBtn) toBlkBtn.classList.toggle('hidden', state.phase !== 'slice');
+      $('#btn-exit-parallel').textContent = (isHeldHere && state.phase === 'slice') ? '← Back to cut' : '← Exit slice view';
     }
 
     syncInkUI();
@@ -7804,6 +8299,7 @@ function createWebGL2Renderer(canvas, meshes) {
     state.pendingReset = null;
     state.phase = 'ink';
     document.body.classList.add('phase-ink');
+    document.body.classList.remove('phase-block');
     if ($('#ink-board-feedback')) $('#ink-board-feedback').classList.add('hidden');
     setupProcedure(true);
     updateStageBanner();
@@ -7938,6 +8434,19 @@ function createWebGL2Renderer(canvas, meshes) {
   $('#btn-ink-auto').onclick = doInkAuto;
   $('#btn-ink-clear').onclick = doInkClear;
   $('#btn-proceed-slice').onclick = () => setPhase('slice');
+  if ($('#btn-proceed-block')) $('#btn-proceed-block').onclick = () => setPhase('block');
+  if ($('#btn-parallel-to-block')) $('#btn-parallel-to-block').onclick = () => {
+    const sid = state.parallelSliceId;
+    setPhase('block');
+    if (sid) enterParallelSlice(sid, 'B', true);
+  };
+  if ($('#btn-blk-go-slice')) $('#btn-blk-go-slice').onclick = () => setPhase('slice');
+  if ($('#btn-blk-auto-slice')) $('#btn-blk-auto-slice').onclick = () => {
+    autoBreadSlice8(true);
+    const tSl = state.slices.find(s => s.data && s.data.hasTumour) || state.slices[0];
+    if (tSl) enterParallelSlice(tSl.id, 'B', false);
+  };
+  if ($('#btn-blk-tray-view')) $('#btn-blk-tray-view').onclick = () => setTrayFocusMode(true);
   if ($('#btn-ink-check-board')) $('#btn-ink-check-board').onclick = runInkCheck;
   if ($('#btn-ink-auto-board')) $('#btn-ink-auto-board').onclick = doInkAuto;
   if ($('#btn-ink-clear-board')) $('#btn-ink-clear-board').onclick = doInkClear;
@@ -8003,8 +8512,16 @@ function createWebGL2Renderer(canvas, meshes) {
   $('#btn-exit-parallel').onclick = () => exitParallelSlice(false);
   $('#btn-stow-slice').onclick = () => requestStowSlice(state.parallelSliceId || state.heldSliceId, false);
 
-  // RCPath G091 Thick Slice Tip modal actions
+  // RCPath G091 "Just so you know" slice thickness reminder actions (honours "Don't show me this again")
+  function saveThickReminderPref() {
+    const chk = $('#chk-tsm-hide');
+    if (chk && chk.checked) {
+      state.hideThickReminder = true;
+      try { localStorage.setItem('vd_hide_thick_reminder', '1'); } catch (_) {}
+    }
+  }
   $('#btn-tsm-thin').onclick = () => {
+    saveThickReminderPref();
     const p = state.pendingThickStow;
     state.pendingThickStow = null;
     $('#thick-slice-modal').classList.add('hidden');
@@ -8013,8 +8530,12 @@ function createWebGL2Renderer(canvas, meshes) {
       setKnifeHeld(true);
     }
   };
-  $('#btn-tsm-keep').onclick = keepSliceOnBoard;
+  $('#btn-tsm-keep').onclick = () => {
+    saveThickReminderPref();
+    keepSliceOnBoard();
+  };
   $('#btn-tsm-ack').onclick = () => {
+    saveThickReminderPref();
     const p = state.pendingThickStow;
     state.pendingThickStow = null;
     $('#thick-slice-modal').classList.add('hidden');
@@ -8074,13 +8595,16 @@ function createWebGL2Renderer(canvas, meshes) {
   $('#btn-close-review').onclick = () => $('#review-modal').classList.add('hidden');
   $('#btn-replay-play').onclick = () => startReplay(false);
   $('#btn-replay-step').onclick = () => startReplay(true);
+  if ($('#rh-play')) $('#rh-play').onclick = () => startReplay(false);
+  if ($('#rh-step')) $('#rh-step').onclick = () => startReplay(true);
+  if ($('#rh-close')) $('#rh-close').onclick = stopReplayToReview;
   $('#btn-export-json').onclick = async () => {
     try { await navigator.clipboard.writeText(JSON.stringify(state.events, null, 2)); $('#replay-status').textContent = 'Event log copied to clipboard.'; }
     catch { $('#replay-status').textContent = 'Copy JSON directly from the log box below.'; }
   };
   $('#btn-download-json').onclick = () => {
     const blob = new Blob([JSON.stringify({ dataset: 'RCPath G091 Oct 2019 · TNM 9', events: state.events }, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pancreas-cutup-log.json'; a.click(); URL.revokeObjectURL(a.href);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'virtual-dissector-pancreas-log.json'; a.click(); URL.revokeObjectURL(a.href);
   };
 
   // Zoom
@@ -8180,7 +8704,7 @@ function createWebGL2Renderer(canvas, meshes) {
       hoverTip.style.display = reg ? 'block' : 'none';
       hoverTip.style.left = (e.clientX - rect.left) + 'px';
       hoverTip.style.top = (e.clientY - rect.top) + 'px';
-    } else if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && state.blockPlacing) {
+    } else if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'block' && parSliceForHover && state.blockPlacing) {
       const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, parSliceForHover, state.draft.face);
       const inside = uv && uv[0] >= parSliceForHover.data.uMin && uv[0] <= parSliceForHover.data.uMax && uv[1] >= parSliceForHover.data.vMin && uv[1] <= parSliceForHover.data.vMax;
       if (inside) {
@@ -8191,7 +8715,7 @@ function createWebGL2Renderer(canvas, meshes) {
         }
         const info = (state.sessionMode === 'learn' || state.reviewRevealed)
           ? describeSlicePoint(parSliceForHover.data, uv[0], uv[1], state.inkHexMap) : null;
-        const actionMsg = state.blockPosLocked ? '<b>Click</b> cassette to confirm (or click elsewhere to move)' : '<b>Click</b> to lock cassette position';
+        const actionMsg = state.blockPosLocked ? '<b>Click</b> cassette to confirm (or click elsewhere to move)' : '<b>Click</b> to position block';
         hoverTip.innerHTML = info
           ? `${actionMsg} · <span style="color:#94ffaf">${info.label}</span>`
           : actionMsg;
@@ -8201,7 +8725,7 @@ function createWebGL2Renderer(canvas, meshes) {
       } else {
         hoverTip.style.display = 'none';
       }
-    } else if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && state.phase === 'slice' && parSliceForHover && (state.sessionMode === 'learn' || state.reviewRevealed)) {
+    } else if (!drag && !overUI && !state.preBegin && !state.trayFocusMode && !state.thinAnimInFlight && (state.phase === 'slice' || state.phase === 'block') && parSliceForHover && (state.sessionMode === 'learn' || state.reviewRevealed)) {
       const uv = screenToCutFaceUV(e.clientX - rect.left, e.clientY - rect.top, parSliceForHover, state.draft.face);
       const info = uv ? describeSlicePoint(parSliceForHover.data, uv[0], uv[1], state.inkHexMap) : null;
       if (info) {
@@ -8271,8 +8795,8 @@ function createWebGL2Renderer(canvas, meshes) {
       }
     }
 
-    // 02 Slice & Block (Slice View): Click slice to lock cassette position, or click inside locked cassette to stamp block!
-    if (state.phase === 'slice' && state.parallelSliceId && state.blockPlacing) {
+    // 03 Block (Slice View): Click slice to lock cassette position, or click inside locked cassette to stamp block!
+    if (state.phase === 'block' && state.parallelSliceId && state.blockPlacing) {
       const sl = state.slices.find(s => s.id === state.parallelSliceId);
       if (sl) {
         const uv = screenToCutFaceUV(cssX, cssY, sl, state.draft.face);
